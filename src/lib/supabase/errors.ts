@@ -259,6 +259,18 @@ export function isMissingUpcomingTrainingTables(error: PostgrestError | null) {
   );
 }
 
+export function isMissingSignageTables(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  return (
+    error.code === "PGRST205" ||
+    (error.message?.includes("signage_integrations") ?? false) ||
+    (error.message?.includes("signage_rooms") ?? false) ||
+    (error.message?.includes("signage_displays") ?? false) ||
+    (error.message?.includes("signage_events") ?? false) ||
+    (error.message?.includes("Could not find the table") ?? false)
+  );
+}
+
 export function isMissingRopeInventory(error: PostgrestError | null) {
   if (!error) return false;
   return (

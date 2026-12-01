@@ -10,6 +10,7 @@ export const APP_CAPABILITIES = [
   "access_personnel",
   "access_reports",
   "access_pdip",
+  "access_signage",
   "browse_program_catalog",
   "self_enroll",
   "author_training",
@@ -98,6 +99,12 @@ export const capabilityMeta: Record<
     label: "PDIP",
     description:
       "Mark certifications, qualifications, and taskbooks for PDIP; verified languages also count. Run the PDIP report.",
+  },
+  access_signage: {
+    group: "Modules",
+    label: "Signage",
+    description:
+      "Configure campus room displays fed by Outlook calendars for BrightSign players.",
   },
   browse_program_catalog: {
     group: "Training",

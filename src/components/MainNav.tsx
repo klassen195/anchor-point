@@ -23,6 +23,7 @@ import {
   ListChecks,
   Handshake,
   FileBarChart,
+  Monitor,
   type LucideIcon,
 } from "lucide-react";
 import { signOut } from "@/app/actions";
@@ -76,6 +77,7 @@ const MODULE_NAV: Partial<
   approval_tracker: { href: "/approval-tracker", label: "Policy Tracker", icon: ListChecks },
   author_training: { href: "/instructor", label: "Instructor", icon: BookOpen },
   access_reports: { href: "/reports", label: "Reports", icon: FileBarChart },
+  access_signage: { href: "/signage", label: "Signage", icon: Monitor },
 };
 
 function authNavItemsFor(options: {

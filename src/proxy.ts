@@ -11,6 +11,9 @@ function isPublicPath(pathname: string) {
     pathname === "/" ||
     pathname.startsWith("/login") ||
     pathname.startsWith("/auth") ||
+    pathname.startsWith("/signage/view/") ||
+    pathname.startsWith("/api/signage/kiosk/") ||
+    pathname.startsWith("/api/cron/") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||
     pathname.startsWith("/robots.txt") ||
@@ -31,7 +34,11 @@ function redirectToLogin(request: NextRequest, cookieSource?: NextResponse) {
 }
 
 export async function proxy(request: NextRequest) {
-  const response = NextResponse.next({ request });
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pathname", request.nextUrl.pathname);
+  const response = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
   const pathname = request.nextUrl.pathname;
   const hasSessionCookie = hasSupabaseSessionCookie(request.cookies.getAll());
 

@@ -16,6 +16,7 @@ export const CLIENT_MODULES = [
   "author_training",
   "access_reports",
   "access_pdip",
+  "access_signage",
 ] as const satisfies readonly AppCapability[];
 
 export type ClientModuleKey = (typeof CLIENT_MODULES)[number];
@@ -46,6 +47,7 @@ export function clientModuleLabel(key: ClientModuleKey): string {
   if (key === "document_training") return "Training";
   if (key === "access_reports") return "Reports";
   if (key === "access_pdip") return "PDIP";
+  if (key === "access_signage") return "Signage";
   return capabilityMeta[key].label;
 }
 
@@ -85,7 +87,7 @@ export function masterModuleKeys(
 }
 
 function defaultModuleEnabled(module_key: ClientModuleKey): boolean {
-  return module_key !== "access_pdip";
+  return module_key !== "access_pdip" && module_key !== "access_signage";
 }
 
 export function defaultClientModules(

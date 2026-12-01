@@ -1,0 +1,260 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { KioskPayload } from "@/lib/signage/kiosk";
+import { currentAndNextEvents, isRoomBusy } from "@/lib/signage/kiosk";
+import { formatClockNow, formatEventRange } from "@/lib/signage/format";
+import { cn } from "@/lib/cn";
+
+const POLL_MS = 45_000;
+
+export function SignageKiosk({
+  token,
+  initial,
+}: {
+  token: string;
+  initial: KioskPayload;
+}) {
+  const [payload, setPayload] = useState(initial);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const clock = window.setInterval(() => setNow(new Date()), 15_000);
+    return () => window.clearInterval(clock);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/signage/kiosk/${encodeURIComponent(token)}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const json = (await res.json()) as KioskPayload;
+        if (!cancelled) setPayload(json);
+      } catch {
+        // Keep showing last good frame on network blips.
+      }
+    };
+    const id = window.setInterval(poll, POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [token]);
+
+  const layout = payload.display.layout_key;
+
+  return (
+    <div className="min-h-screen bg-[#0b1220] text-[#e8eef8]">
+      {layout === "door_status" || layout === "door_agenda" ? (
+        <DoorLayout payload={payload} now={now} agenda={layout === "door_agenda"} />
+      ) : layout === "campus_agenda" ? (
+        <CampusAgenda payload={payload} now={now} />
+      ) : (
+        <CampusGrid payload={payload} now={now} />
+      )}
+    </div>
+  );
+}
+
+function Clock({ now }: { now: Date }) {
+  return (
+    <div className="font-mono text-4xl tracking-tight tabular-nums md:text-5xl">
+      {formatClockNow(now)}
+    </div>
+  );
+}
+
+function DoorLayout({
+  payload,
+  now,
+  agenda,
+}: {
+  payload: KioskPayload;
+  now: Date;
+  agenda: boolean;
+}) {
+  const entry = payload.rooms[0];
+  if (!entry) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-8">
+        <p className="text-2xl text-white/60">No room linked</p>
+        <Clock now={now} />
+      </div>
+    );
+  }
+
+  const busy = isRoomBusy(entry.events, now);
+  const { current, next, remainingToday } = currentAndNextEvents(entry.events, now);
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <div
+        className={cn(
+          "px-8 py-6 md:px-12",
+          busy ? "bg-rose-700" : "bg-emerald-700"
+        )}
+      >
+        <div className="flex items-start justify-between gap-6">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-white/80">
+              {busy ? "In use" : "Available"}
+            </p>
+            <h1 className="mt-2 text-4xl font-semibold leading-tight md:text-6xl">
+              {entry.room.name}
+            </h1>
+          </div>
+          <Clock now={now} />
+        </div>
+      </div>
+
+      <div className="flex flex-1 flex-col justify-center gap-10 px-8 py-10 md:px-12">
+        <section>
+          <p className="mb-2 text-sm uppercase tracking-[0.18em] text-white/45">Now</p>
+          {current ? (
+            <div>
+              <p className="text-3xl font-medium md:text-5xl">{current.subject}</p>
+              <p className="mt-3 text-xl text-white/70 md:text-2xl">
+                {formatEventRange(current.starts_at, current.ends_at, current.is_all_day)}
+                {current.organizer_name ? ` · ${current.organizer_name}` : ""}
+              </p>
+            </div>
+          ) : (
+            <p className="text-3xl text-white/55 md:text-4xl">No meeting in progress</p>
+          )}
+        </section>
+
+        {!agenda ? (
+          <section className="border-t border-white/10 pt-8">
+            <p className="mb-2 text-sm uppercase tracking-[0.18em] text-white/45">Next</p>
+            {next ? (
+              <div>
+                <p className="text-2xl md:text-3xl">{next.subject}</p>
+                <p className="mt-2 text-lg text-white/65 md:text-xl">
+                  {formatEventRange(next.starts_at, next.ends_at, next.is_all_day)}
+                </p>
+              </div>
+            ) : (
+              <p className="text-xl text-white/45">Nothing else scheduled</p>
+            )}
+          </section>
+        ) : (
+          <section className="border-t border-white/10 pt-8">
+            <p className="mb-4 text-sm uppercase tracking-[0.18em] text-white/45">Today</p>
+            <ul className="space-y-4">
+              {remainingToday.length === 0 ? (
+                <li className="text-xl text-white/45">No remaining meetings</li>
+              ) : (
+                remainingToday.slice(0, 8).map((event) => (
+                  <li key={event.id} className="flex flex-col gap-1 border-b border-white/8 pb-3">
+                    <span className="text-lg text-white/55">
+                      {formatEventRange(event.starts_at, event.ends_at, event.is_all_day)}
+                    </span>
+                    <span className="text-2xl">{event.subject}</span>
+                  </li>
+                ))
+              )}
+            </ul>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CampusGrid({ payload, now }: { payload: KioskPayload; now: Date }) {
+  return (
+    <div className="flex min-h-screen flex-col px-6 py-6 md:px-10 md:py-8">
+      <header className="mb-8 flex items-end justify-between gap-4">
+        <div>
+          <p className="text-sm uppercase tracking-[0.2em] text-white/45">Campus rooms</p>
+          <h1 className="mt-1 text-3xl font-semibold md:text-5xl">{payload.display.name}</h1>
+        </div>
+        <Clock now={now} />
+      </header>
+      <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {payload.rooms.length === 0 ? (
+          <p className="text-xl text-white/45">No rooms on this board</p>
+        ) : (
+          payload.rooms.map(({ room, events }) => {
+            const busy = isRoomBusy(events, now);
+            const { current } = currentAndNextEvents(events, now);
+            return (
+              <div
+                key={room.id}
+                className={cn(
+                  "flex flex-col justify-between border-l-4 px-5 py-5",
+                  busy
+                    ? "border-rose-500 bg-white/5"
+                    : "border-emerald-500 bg-white/[0.03]"
+                )}
+              >
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/50">
+                    {busy ? "In use" : "Available"}
+                  </p>
+                  <h2 className="mt-2 text-2xl font-semibold md:text-3xl">{room.name}</h2>
+                </div>
+                <div className="mt-6">
+                  {current ? (
+                    <>
+                      <p className="text-lg md:text-xl">{current.subject}</p>
+                      <p className="mt-1 text-sm text-white/55">
+                        {formatEventRange(current.starts_at, current.ends_at, current.is_all_day)}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-white/40">Free</p>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CampusAgenda({ payload, now }: { payload: KioskPayload; now: Date }) {
+  const roomName = new Map(payload.rooms.map(({ room }) => [room.id, room.name]));
+  const items = payload.rooms
+    .flatMap(({ events }) => events)
+    .filter((event) => new Date(event.ends_at).getTime() > now.getTime())
+    .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
+    .slice(0, 16);
+
+  return (
+    <div className="flex min-h-screen flex-col px-6 py-6 md:px-10 md:py-8">
+      <header className="mb-8 flex items-end justify-between gap-4">
+        <div>
+          <p className="text-sm uppercase tracking-[0.2em] text-white/45">What&apos;s happening</p>
+          <h1 className="mt-1 text-3xl font-semibold md:text-5xl">{payload.display.name}</h1>
+        </div>
+        <Clock now={now} />
+      </header>
+      <ul className="space-y-3">
+        {items.length === 0 ? (
+          <li className="text-2xl text-white/45">No upcoming events</li>
+        ) : (
+          items.map((event) => (
+            <li
+              key={event.id}
+              className="grid gap-2 border-b border-white/10 py-4 md:grid-cols-[11rem_1fr_12rem]"
+            >
+              <span className="font-mono text-lg text-white/60">
+                {formatEventRange(event.starts_at, event.ends_at, event.is_all_day)}
+              </span>
+              <span className="text-2xl">{event.subject}</span>
+              <span className="text-lg text-white/55 md:text-right">
+                {roomName.get(event.room_id) ?? "Room"}
+              </span>
+            </li>
+          ))
+        )}
+      </ul>
+    </div>
+  );
+}
