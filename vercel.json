@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/signage-sync",
-      "schedule": "*/2 * * * *"
+      "schedule": "0 14 * * *"
     }
   ]
 }
