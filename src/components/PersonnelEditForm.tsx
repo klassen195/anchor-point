@@ -136,6 +136,7 @@ export function PersonnelEditForm({
   const [firstName, setFirstName] = useState(person.first_name ?? "");
   const [lastName, setLastName] = useState(person.last_name ?? "");
   const [rank, setRank] = useState(person.rank ?? "");
+  const [useTitle, setUseTitle] = useState(() => Boolean(person.job_title?.trim()));
   const [jobTitle, setJobTitle] = useState(person.job_title ?? "");
   const [swingUp, setSwingUp] = useState<string[]>(() => normalizeSwingUpRanks(person.swing_up));
   const [rankPromotedOn, setRankPromotedOn] = useState(
@@ -196,7 +197,7 @@ export function PersonnelEditForm({
           firstName,
           lastName,
           rank: rank || null,
-          jobTitle: jobTitle || null,
+          jobTitle: useTitle ? jobTitle || null : null,
           swingUp,
           rankPromotedOn: effectiveRankPromotedOn(rank, rankPromotedOn || null, hireDate || null),
           employeeNumber: employeeNumber || null,
@@ -513,7 +514,22 @@ export function PersonnelEditForm({
           <CardContent className="space-y-4 pt-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <FieldLabel htmlFor="rank">Rank</FieldLabel>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <FieldLabel htmlFor="rank">Rank</FieldLabel>
+                  <label className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded border"
+                      checked={useTitle}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setUseTitle(checked);
+                        if (!checked) setJobTitle("");
+                      }}
+                    />
+                    Title
+                  </label>
+                </div>
                 <Select
                   id="rank"
                   value={rank}
@@ -529,7 +545,6 @@ export function PersonnelEditForm({
                       const today = new Date().toISOString().slice(0, 10);
                       setRankPromotedOn(today);
                     }
-                    if (!nextBehavior.has_title) setJobTitle("");
                   }}
                 >
                   <option value="">Not set</option>
@@ -547,18 +562,14 @@ export function PersonnelEditForm({
                   <p className="text-xs text-amber-800">On probation (first year in rank)</p>
                 ) : null}
               </div>
-              {currentRankBehavior.has_title ? (
+              {useTitle ? (
                 <div className="space-y-2">
                   <FieldLabel htmlFor="jobTitle">Title</FieldLabel>
                   <Input
                     id="jobTitle"
                     value={jobTitle}
                     onChange={(e) => setJobTitle(e.target.value)}
-                    placeholder={
-                      currentRankBehavior.title_only
-                        ? "e.g. HR Manager, Finance"
-                        : "e.g. Training, Operations"
-                    }
+                    placeholder="e.g. Training, Operations, HR Manager"
                   />
                 </div>
               ) : null}

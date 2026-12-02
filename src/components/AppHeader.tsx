@@ -3,9 +3,12 @@ import { getProfileCapabilities } from "@/lib/capability-access";
 import { loadClientModules } from "@/lib/client-modules-server";
 import { CLIENT_MODULES, type ClientModuleKey } from "@/lib/client-modules";
 import { getClientLogoSignedUrl } from "@/lib/client-logo";
+import { loadUserNavPinnedModuleKeys } from "@/lib/nav-preferences-server";
 import { listClients } from "@/app/admin/clients/actions";
+import { listViewAsPeople } from "@/app/admin/platform-operators/actions";
 import { MainNav } from "@/components/MainNav";
 import { BreadcrumbNav } from "@/components/BreadcrumbNav";
+import { personnelDisplayName } from "@/lib/personnel-types";
 
 export function AppHeaderFallback() {
   return (
@@ -24,6 +27,7 @@ export function AppHeaderFallback() {
 export async function AppHeader() {
   const ctx = await getAuthContext();
   const profile = ctx.kind === "authenticated" ? ctx.profile : null;
+  const viewAsProfile = ctx.kind === "authenticated" ? ctx.viewAsProfile : null;
   const mustChangePassword = ctx.kind === "authenticated" && ctx.mustChangePassword;
   const isPlatformAdmin = ctx.kind === "authenticated" && ctx.isPlatformAdmin;
   const isPlatformOperatorEligible =
@@ -31,6 +35,8 @@ export async function AppHeader() {
   const capabilities =
     profile && !mustChangePassword ? await getProfileCapabilities(profile) : null;
   const actingClients = isPlatformAdmin && !mustChangePassword ? await listClients() : [];
+  const viewAsPeople =
+    isPlatformAdmin && !mustChangePassword ? await listViewAsPeople() : [];
   const clientModules =
     ctx.kind === "authenticated" && !mustChangePassword
       ? await loadClientModules(ctx.clientId)
@@ -46,6 +52,11 @@ export async function AppHeader() {
     CLIENT_MODULES.map((key) => [key, Boolean(capabilities?.[key])])
   ) as Partial<Record<ClientModuleKey, boolean>>;
 
+  const pinnedModuleKeys =
+    profile && !mustChangePassword
+      ? await loadUserNavPinnedModuleKeys(profile.id)
+      : null;
+
   return (
     <header className="sticky top-0 z-[100] w-full overflow-visible bg-background shadow-sm">
       <MainNav
@@ -53,9 +64,13 @@ export async function AppHeader() {
         mustChangePassword={mustChangePassword}
         actingClientId={ctx.kind === "authenticated" ? ctx.clientId : null}
         actingClients={actingClients}
+        viewAsPeople={viewAsPeople}
+        viewAsProfileId={viewAsProfile?.id ?? null}
+        viewAsLabel={viewAsProfile ? personnelDisplayName(viewAsProfile) : null}
         departmentLogoUrl={departmentLogoUrl}
         moduleOrder={moduleOrder}
         enabledModules={enabledModules}
+        pinnedModuleKeys={pinnedModuleKeys}
         canTogglePlatformMode={isPlatformOperatorEligible && !mustChangePassword}
         isPlatformMode={isPlatformAdmin}
         showAdmin={Boolean(

@@ -77,14 +77,18 @@ export async function proxy(request: NextRequest) {
     return redirectToLogin(request, response);
   }
 
-  if (isAuthenticated && pathname !== CHANGE_PASSWORD_PATH && !pathname.startsWith("/auth")) {
+  // Public kiosk/signage paths stay reachable even if a staff session must change password.
+  if (
+    isAuthenticated &&
+    !isPublicPath(pathname) &&
+    pathname !== CHANGE_PASSWORD_PATH &&
+    !pathname.startsWith("/auth")
+  ) {
     if (userMustChangePassword(user)) {
       const changeUrl = request.nextUrl.clone();
       changeUrl.pathname = CHANGE_PASSWORD_PATH;
       changeUrl.search = "";
-      if (!isPublicPath(pathname)) {
-        changeUrl.searchParams.set("next", pathname);
-      }
+      changeUrl.searchParams.set("next", pathname);
       const redirect = NextResponse.redirect(changeUrl);
       response.cookies.getAll().forEach((cookie) => {
         redirect.cookies.set(cookie);

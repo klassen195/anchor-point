@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
-import { requireAdmin, requireUserProfile } from "@/lib/auth";
+import { getEffectiveAccessProfile, requireAdmin, requireUserProfile } from "@/lib/auth";
 import { assertCapability, currentUserHasCapability } from "@/lib/capability-access";
 import type { Profile } from "@/lib/training-lms-types";
 import { isoDateLocal } from "@/lib/dates";
@@ -113,8 +113,9 @@ async function assertCanEditPersonnelFile(profileId: string): Promise<{
   asAdmin: boolean;
 }> {
   const viewer = await requireUserProfile();
+  const access = await getEffectiveAccessProfile();
   if (isAdmin(viewer)) return { viewer, asAdmin: true };
-  if (viewer.id === profileId && (await currentUserHasCapability("edit_own_personnel"))) {
+  if (access.id === profileId && (await currentUserHasCapability("edit_own_personnel"))) {
     return { viewer, asAdmin: false };
   }
   throw new Error("You do not have permission to edit this personnel file.");
@@ -368,7 +369,8 @@ export async function updatePersonnelProfile(input: {
   section?: string | null;
 }) {
   const { viewer, asAdmin } = await assertCanEditPersonnelFile(input.userId);
-  if (asAdmin && input.userId === viewer.id && !input.isAdmin) {
+  const access = await getEffectiveAccessProfile();
+  if (asAdmin && input.userId === access.id && !input.isAdmin) {
     throw new Error("You cannot remove your own system admin access.");
   }
   if (input.supervisorId && input.supervisorId === input.userId) {
@@ -411,7 +413,7 @@ export async function updatePersonnelProfile(input: {
   const rank = input.rank?.trim() || null;
   const { rows: rankCatalog } = await listPersonnelRanks(supabase);
   const behavior = rankBehavior(rank, rankCatalog);
-  const jobTitle = behavior.has_title ? input.jobTitle?.trim() || null : null;
+  const jobTitle = input.jobTitle?.trim() || null;
   const hireDate = input.hireDate || null;
   const rankPromotedOn = behavior.title_only
     ? null
@@ -716,7 +718,8 @@ export async function deletePersonnelCertification(input: {
 
 async function assertCanOrganizePersonnelCertifications(profileId: string) {
   const viewer = await requireUserProfile();
-  if (isAdmin(viewer) || viewer.id === profileId) return viewer;
+  const access = await getEffectiveAccessProfile();
+  if (isAdmin(viewer) || access.id === profileId) return viewer;
   throw new Error("Not allowed to organize these certifications.");
 }
 
@@ -875,7 +878,8 @@ export async function reorderPersonnelCertificationLayout(input: {
 
 async function assertCanAccessPersonnelFiles(profileId: string) {
   const viewer = await requireUserProfile();
-  if (isAdmin(viewer) || viewer.id === profileId) return viewer;
+  const access = await getEffectiveAccessProfile();
+  if (isAdmin(viewer) || access.id === profileId) return viewer;
 
   const supabase = await createSupabaseServerClient();
   const { data: target, error } = await supabase
@@ -884,7 +888,7 @@ async function assertCanAccessPersonnelFiles(profileId: string) {
     .eq("id", profileId)
     .maybeSingle();
   throwIfDbError(error);
-  if (!target || !isPersonnelSupervisorOf(viewer, target)) {
+  if (!target || !isPersonnelSupervisorOf(access, target)) {
     throw new Error("Not allowed to download this file.");
   }
   return viewer;
@@ -1488,7 +1492,8 @@ export async function getPersonnelDocumentDownloadUrl(input: {
   profileId: string;
 }) {
   const profile = await requireUserProfile();
-  if (!profile.is_admin && profile.id !== input.profileId) {
+  const access = await getEffectiveAccessProfile();
+  if (!profile.is_admin && access.id !== input.profileId) {
     throw new Error("Not allowed to download this document.");
   }
 

@@ -6,12 +6,19 @@ import { assertCapability } from "@/lib/capability-access";
 import { getAuthContext } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isMissingStationSuppliesTables, supabaseErrorMessage } from "@/lib/supabase/errors";
-import { createDeviceToken, hashDeviceToken } from "@/lib/station-supplies/crypto";
+import {
+  createDeviceToken,
+  decryptDeviceToken,
+  encryptDeviceToken,
+  hashDeviceToken,
+} from "@/lib/station-supplies/crypto";
 import {
   STATION_SUPPLY_DEVICE_SELECT,
   STATION_SUPPLY_ITEM_SELECT,
   STATION_SUPPLY_REQUEST_SELECT,
+  toPublicStationSupplyDevice,
   type StationSupplyDevice,
+  type StationSupplyDeviceRow,
   type StationSupplyItem,
   type StationSupplyRequest,
 } from "@/lib/station-supplies-types";
@@ -145,6 +152,7 @@ export async function createStationSupplyDevice(input: {
       name,
       location_id: locationId,
       token_hash: hashDeviceToken(token),
+      token_encrypted: encryptDeviceToken(token),
       is_active: true,
     })
     .select(STATION_SUPPLY_DEVICE_SELECT)
@@ -156,7 +164,7 @@ export async function createStationSupplyDevice(input: {
   const origin = await originFromHeaders();
   revalidateStationSupplies();
   return {
-    device: data as StationSupplyDevice,
+    device: toPublicStationSupplyDevice(data as StationSupplyDeviceRow),
     token,
     url: `${origin}/station-supplies/kiosk/${token}`,
   };
@@ -193,7 +201,7 @@ export async function updateStationSupplyDevice(
   throwIfMissing(error);
   if (error) throw new Error(supabaseErrorMessage(error));
   revalidateStationSupplies();
-  return data as StationSupplyDevice;
+  return toPublicStationSupplyDevice(data as StationSupplyDeviceRow);
 }
 
 export async function rotateStationSupplyDeviceToken(
@@ -204,7 +212,10 @@ export async function rotateStationSupplyDeviceToken(
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase
     .from("station_supply_devices")
-    .update({ token_hash: hashDeviceToken(token) })
+    .update({
+      token_hash: hashDeviceToken(token),
+      token_encrypted: encryptDeviceToken(token),
+    })
     .eq("id", id);
   throwIfMissing(error);
   if (error) throw new Error(supabaseErrorMessage(error));
@@ -212,6 +223,28 @@ export async function rotateStationSupplyDeviceToken(
   const origin = await originFromHeaders();
   revalidateStationSupplies();
   return { token, url: `${origin}/station-supplies/kiosk/${token}` };
+}
+
+/** Re-show the existing kiosk URL without rotating (invalidating) the tablet bookmark. */
+export async function revealStationSupplyDeviceUrl(id: string): Promise<{ url: string }> {
+  await requireClientId();
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("station_supply_devices")
+    .select("token_encrypted")
+    .eq("id", id)
+    .maybeSingle();
+
+  throwIfMissing(error);
+  if (error) throw new Error(supabaseErrorMessage(error));
+  const encrypted = (data as { token_encrypted?: string } | null)?.token_encrypted?.trim() ?? "";
+  if (!encrypted) {
+    throw new Error("No recoverable URL yet. Rotate once to enable Show URL, then bookmark that link.");
+  }
+
+  const token = decryptDeviceToken(encrypted);
+  const origin = await originFromHeaders();
+  return { url: `${origin}/station-supplies/kiosk/${token}` };
 }
 
 export async function deleteStationSupplyDevice(id: string) {

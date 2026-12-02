@@ -5,7 +5,7 @@ import {
   STATION_SUPPLY_ITEM_SELECT,
   STATION_SUPPLY_REQUEST_LINE_SELECT,
   STATION_SUPPLY_REQUEST_SELECT,
-  type StationSupplyDevice,
+  type StationSupplyDeviceRow,
   type StationSupplyItem,
   type StationSupplyKioskNeededLine,
   type StationSupplyKioskPayload,
@@ -35,7 +35,7 @@ async function loadDeviceByToken(token: string): Promise<DeviceRow | null> {
   if (error) throw new Error(error.message);
   if (!data) return null;
 
-  const row = data as StationSupplyDevice;
+  const row = data as StationSupplyDeviceRow;
   return {
     id: row.id,
     client_id: row.client_id,

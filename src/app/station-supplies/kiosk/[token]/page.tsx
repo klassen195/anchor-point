@@ -17,7 +17,9 @@ export default async function StationSuppliesKioskPage({
         <div>
           <h1 className="text-2xl font-semibold text-zinc-50">Tablet not found</h1>
           <p className="mt-2 text-sm text-zinc-500">
-            This kiosk URL is inactive or invalid. Ask an administrator to rotate the tablet URL.
+            This kiosk URL is inactive or does not match a tablet. Ask an administrator to open
+            Station Supplies and use Show URL for the correct link — rotate only if this URL was
+            leaked.
           </p>
         </div>
       </div>

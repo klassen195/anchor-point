@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { Users } from "lucide-react";
-import { isAdmin, requireUserProfile } from "@/lib/auth";
+import { getEffectiveAccessProfile, isAdmin, requireUserProfile } from "@/lib/auth";
 import {
   fetchPersonnelCertifications,
   fetchPersonnelCertificationSections,
@@ -33,7 +33,6 @@ import {
   familyDateTitle,
   rankShowsPromotionDate,
   listFamilyDates,
-  rankHasTitle,
 } from "@/lib/personnel-types";
 import { permissionLevelName } from "@/lib/permission-levels";
 import { getProfileCapabilities } from "@/lib/capability-access";
@@ -78,8 +77,9 @@ export default async function PersonnelDetailPage({
 }) {
   const { id } = await params;
   const viewer = await requireUserProfile();
+  const access = await getEffectiveAccessProfile();
   const canManage = isAdmin(viewer);
-  const isSelf = viewer.id === id;
+  const isSelf = access.id === id;
 
   const supabase = await createSupabaseServerClient();
   const { profile, error } = await fetchPersonnelProfile(supabase, id);
@@ -91,9 +91,9 @@ export default async function PersonnelDetailPage({
   if (!profile) notFound();
   if (profile.is_platform_operator && !viewer.is_platform_operator) notFound();
 
-  const isSupervisorOfPerson = isPersonnelSupervisorOf(viewer, profile);
+  const isSupervisorOfPerson = isPersonnelSupervisorOf(access, profile);
   if (!canManage && !isSelf && !isSupervisorOfPerson) {
-    redirect(`/personnel/${viewer.id}`);
+    redirect(`/personnel/${access.id}`);
   }
 
   const [
@@ -130,7 +130,7 @@ export default async function PersonnelDetailPage({
     fetchPersonnelRecognitions(supabase, id),
     fetchPersonnelLanguages(supabase, id),
     isSelf
-      ? fetchPendingTaskbookApprovals(supabase, viewer)
+      ? fetchPendingTaskbookApprovals(supabase, access)
       : Promise.resolve({ rows: [], error: null }),
     fetchPersonnelTraining(supabase, id),
     fetchPersonnelYtdTrainingHours(supabase, id),
@@ -221,15 +221,14 @@ export default async function PersonnelDetailPage({
   const onProbation = isRankOnProbation(profile.rank, rankPromotedOn);
 
   const workRows = [
-    ...(isTitleOnlyRank(profile.rank)
-      ? []
-      : [
+    ...(profile.rank && !isTitleOnlyRank(profile.rank)
+      ? [
           {
             label: "Rank",
             value: (
               <span className="inline-flex flex-wrap items-center gap-2">
-                <span>{profile.rank || "—"}</span>
-                {profile.rank && onProbation ? (
+                <span>{profile.rank}</span>
+                {onProbation ? (
                   <Badge
                     variant="outline"
                     className="border-amber-300 bg-amber-50 text-amber-900"
@@ -240,7 +239,8 @@ export default async function PersonnelDetailPage({
               </span>
             ),
           },
-        ]),
+        ]
+      : []),
     ...(rankShowsPromotionDate(profile.rank)
       ? [
           {
@@ -249,8 +249,8 @@ export default async function PersonnelDetailPage({
           },
         ]
       : []),
-    ...(rankHasTitle(profile.rank)
-      ? [{ label: "Title", value: profile.job_title || "—", fullWidth: true as const }]
+    ...(profile.job_title?.trim()
+      ? [{ label: "Title", value: profile.job_title, fullWidth: true as const }]
       : []),
     {
       label: "Swing up",
@@ -519,7 +519,7 @@ export default async function PersonnelDetailPage({
             {profile.rank && !isTitleOnlyRank(profile.rank) ? (
               <Badge variant="outline">{profile.rank}</Badge>
             ) : null}
-            {rankHasTitle(profile.rank) && profile.job_title ? (
+            {profile.job_title?.trim() ? (
               <Badge variant="outline">{profile.job_title}</Badge>
             ) : null}
             {profile.rank && onProbation ? (

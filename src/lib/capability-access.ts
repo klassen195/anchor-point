@@ -6,7 +6,11 @@ import {
   profileHasCapability,
 } from "@/lib/capabilities";
 import { loadCapabilityMatrix } from "@/lib/capability-matrix";
-import { getAuthContext, requireUserProfile } from "@/lib/auth";
+import {
+  getAuthContext,
+  getEffectiveAccessProfile,
+  requireUserProfile,
+} from "@/lib/auth";
 import { gateCapabilitiesForClient } from "@/lib/client-modules-server";
 import { isClientModuleKey } from "@/lib/client-modules";
 import { isAdmin } from "@/lib/permissions";
@@ -21,12 +25,25 @@ async function resolveClientId(profile: Profile): Promise<string> {
   return profile.client_id;
 }
 
+async function resolveAccessProfile(fallback: Profile): Promise<Profile> {
+  const ctx = await getAuthContext();
+  if (
+    ctx.kind === "authenticated" &&
+    ctx.viewAsProfile &&
+    fallback.id === ctx.profile.id
+  ) {
+    return ctx.viewAsProfile;
+  }
+  return fallback;
+}
+
 async function profileHasEffectiveCapability(
   profile: Profile,
   capability: AppCapability
 ): Promise<boolean> {
-  const clientId = await resolveClientId(profile);
-  if (isAdmin(profile)) {
+  const access = await resolveAccessProfile(profile);
+  const clientId = await resolveClientId(access);
+  if (isAdmin(access)) {
     if (!isClientModuleKey(capability)) return true;
     const gated = await gateCapabilitiesForClient(
       clientId,
@@ -35,7 +52,7 @@ async function profileHasEffectiveCapability(
     return gated[capability];
   }
   const { matrix } = await loadCapabilityMatrix();
-  if (!profileHasCapability(profile, capability, matrix)) return false;
+  if (!profileHasCapability(access, capability, matrix)) return false;
   if (!isClientModuleKey(capability)) return true;
   const gated = await gateCapabilitiesForClient(
     clientId,
@@ -69,18 +86,20 @@ export async function assertCapability(capability: AppCapability): Promise<Profi
 export async function assertFleetShopAccess(): Promise<Profile> {
   const profile = await requireUserProfile();
   if (await profileHasEffectiveCapability(profile, "view_fleet")) return profile;
+  const access = await resolveAccessProfile(profile);
   // Maintenance resolve is not a client-module gate.
-  if (isAdmin(profile)) return profile;
+  if (isAdmin(access)) return profile;
   const { matrix } = await loadCapabilityMatrix();
-  if (profileHasCapability(profile, "resolve_maintenance", matrix)) return profile;
+  if (profileHasCapability(access, "resolve_maintenance", matrix)) return profile;
   throw new Error("You do not have permission to perform this action.");
 }
 
 export async function getProfileCapabilities(profile: Profile): Promise<Record<AppCapability, boolean>> {
-  const clientId = await resolveClientId(profile);
+  const access = await resolveAccessProfile(profile);
+  const clientId = await resolveClientId(access);
   let merged: Record<AppCapability, boolean>;
 
-  if (isAdmin(profile)) {
+  if (isAdmin(access)) {
     merged = Object.fromEntries(APP_CAPABILITIES.map((capability) => [capability, true])) as Record<
       AppCapability,
       boolean
@@ -88,7 +107,7 @@ export async function getProfileCapabilities(profile: Profile): Promise<Record<A
   } else {
     const { matrix } = await loadCapabilityMatrix();
     merged = emptyCapabilityRow();
-    for (const levelId of profilePermissionLevelIds(profile)) {
+    for (const levelId of profilePermissionLevelIds(access)) {
       const row = matrix[levelId];
       if (!row) continue;
       for (const capability of APP_CAPABILITIES) {
@@ -98,4 +117,10 @@ export async function getProfileCapabilities(profile: Profile): Promise<Record<A
   }
 
   return gateCapabilitiesForClient(clientId, merged);
+}
+
+/** Capabilities for the current session's access profile (honors Platform view-as). */
+export async function getCurrentAccessCapabilities(): Promise<Record<AppCapability, boolean>> {
+  const access = await getEffectiveAccessProfile();
+  return getProfileCapabilities(access);
 }

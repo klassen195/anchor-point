@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ClipboardList, Plus, Users } from "lucide-react";
-import { isAdmin } from "@/lib/auth";
+import { getEffectiveAccessProfile, isAdmin } from "@/lib/auth";
 import { requireCapability } from "@/lib/capability-access";
 import { fetchPersonnelDirectory, viewerHasDirectReports } from "@/lib/personnel";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -14,12 +14,13 @@ import { Button } from "@/components/ui/Button";
 
 export default async function PersonnelPage() {
   const profile = await requireCapability("access_personnel");
+  const access = await getEffectiveAccessProfile();
   const admin = isAdmin(profile);
 
   const supabase = await createSupabaseServerClient();
   const [{ rows, error }, { hasReports }] = await Promise.all([
     fetchPersonnelDirectory(supabase),
-    viewerHasDirectReports(supabase, profile),
+    viewerHasDirectReports(supabase, access),
   ]);
 
   if (isMissingTrainingLmsTables(error) || isMissingPersonnelTables(error)) {
@@ -77,7 +78,7 @@ export default async function PersonnelPage() {
       <PersonnelDirectory
         rows={rows}
         expiredCertCountByUser={expiredCertCountByUser}
-        viewerId={profile.id}
+        viewerId={access.id}
         canOpenAllFiles={admin}
       />
     </div>

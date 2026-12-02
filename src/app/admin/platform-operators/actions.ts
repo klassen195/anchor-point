@@ -9,6 +9,7 @@ import {
   isPlatformAdminFromUser,
   isPlatformOperatorEligibleFromUser,
 } from "@/lib/platform-admin";
+import { comparePersonnelByName } from "@/lib/personnel-types";
 
 export type PlatformOperatorRow = {
   id: string;
@@ -77,6 +78,14 @@ async function setElevatedFlags(profileId: string, elevated: boolean, homeClient
       );
       if (contextError) throw new Error(supabaseErrorMessage(contextError));
     }
+  } else {
+    await admin
+      .from("platform_operator_context")
+      .update({
+        view_as_profile_id: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("profile_id", profileId);
   }
 }
 
@@ -146,6 +155,49 @@ export async function switchActingDepartment(clientId: string) {
   if (error) throw new Error(supabaseErrorMessage(error));
 
   revalidatePath("/", "layout");
+}
+
+export type ViewAsPersonOption = {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  display_name: string | null;
+  email: string | null;
+};
+
+export async function switchViewAsPerson(profileId: string | null) {
+  await requirePlatformAdmin();
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("set_platform_view_as_profile", {
+    p_profile_id: profileId,
+  });
+  if (error) throw new Error(supabaseErrorMessage(error));
+
+  revalidatePath("/", "layout");
+}
+
+export async function listViewAsPeople(): Promise<ViewAsPersonOption[]> {
+  await requirePlatformAdmin();
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, first_name, last_name, display_name, email, is_active, is_platform_operator")
+    .eq("is_platform_operator", false)
+    .or("is_active.is.null,is_active.eq.true")
+    .order("last_name", { ascending: true, nullsFirst: false })
+    .order("first_name", { ascending: true, nullsFirst: false });
+  if (error) throw new Error(supabaseErrorMessage(error));
+
+  return (data ?? [])
+    .map((row) => ({
+      id: row.id as string,
+      first_name: (row.first_name as string | null) ?? null,
+      last_name: (row.last_name as string | null) ?? null,
+      display_name: (row.display_name as string | null) ?? null,
+      email: (row.email as string | null) ?? null,
+    }))
+    .sort(comparePersonnelByName);
 }
 
 export async function listPlatformOperators(): Promise<PlatformOperatorRow[]> {

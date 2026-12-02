@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { isAdmin, requireUserProfile } from "@/lib/auth";
+import { getEffectiveAccessProfile, isAdmin, requireUserProfile } from "@/lib/auth";
 import {
   fetchPersonnelCertifications,
   fetchPersonnelCertificationSections,
@@ -43,9 +43,10 @@ export default async function PersonnelEditPage({
   params: Promise<{ id: string }>;
 }) {
   const viewer = await requireUserProfile();
+  const access = await getEffectiveAccessProfile();
   const { id } = await params;
   const asAdmin = isAdmin(viewer);
-  const isSelf = viewer.id === id;
+  const isSelf = access.id === id;
   const canEditOwn = await currentUserHasCapability("edit_own_personnel");
 
   if (!asAdmin && !(isSelf && canEditOwn)) {
@@ -182,7 +183,7 @@ export default async function PersonnelEditPage({
 
       <PersonnelEditForm
         person={profile}
-        viewerId={viewer.id}
+        viewerId={access.id}
         locations={(locations ?? []) as Location[]}
         supervisors={(supervisors ?? []) as Profile[]}
         certifications={certifications}

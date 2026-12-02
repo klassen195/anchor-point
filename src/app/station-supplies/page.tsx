@@ -7,7 +7,8 @@ import { LOCATION_SELECT, type Location } from "@/lib/locations-types";
 import {
   STATION_SUPPLY_DEVICE_SELECT,
   STATION_SUPPLY_ITEM_SELECT,
-  type StationSupplyDevice,
+  toPublicStationSupplyDevice,
+  type StationSupplyDeviceRow,
   type StationSupplyItem,
   type StationSupplyStationNeeds,
 } from "@/lib/station-supplies-types";
@@ -80,7 +81,7 @@ export default async function StationSuppliesPage() {
 
       <StationSuppliesHub
         items={(itemsRes.data ?? []) as StationSupplyItem[]}
-        devices={(devicesRes.data ?? []) as StationSupplyDevice[]}
+        devices={((devicesRes.data ?? []) as StationSupplyDeviceRow[]).map(toPublicStationSupplyDevice)}
         locations={(locationsRes.data ?? []) as Location[]}
         stationNeeds={stationNeeds}
       />

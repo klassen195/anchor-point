@@ -233,6 +233,15 @@ export function isMissingHomeDashboardTables(error: PostgrestError | null) {
   );
 }
 
+export function isMissingUserNavPreferencesTable(error: PostgrestError | null) {
+  if (!error) return false;
+  return (
+    error.code === "PGRST205" ||
+    error.message.includes("user_nav_preferences") ||
+    error.message.includes("Could not find the table")
+  );
+}
+
 export function isMissingApprovalTrackerTables(error: PostgrestError | null) {
   if (!error) return false;
   return (

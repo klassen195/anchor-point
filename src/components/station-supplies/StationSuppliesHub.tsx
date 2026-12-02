@@ -9,6 +9,7 @@ import {
   createStationSupplyItem,
   deleteStationSupplyDevice,
   deleteStationSupplyItem,
+  revealStationSupplyDeviceUrl,
   rotateStationSupplyDeviceToken,
   updateStationSupplyDevice,
   updateStationSupplyItem,
@@ -163,7 +164,7 @@ export function StationSuppliesHub({ items, devices, locations, stationNeeds }: 
                   name="name"
                   required
                   disabled={pending}
-                  placeholder="Gloves, Nitrile L"
+                  placeholder="Toilet Paper"
                 />
               </div>
               <div className="space-y-2">
@@ -232,7 +233,7 @@ export function StationSuppliesHub({ items, devices, locations, stationNeeds }: 
           <CardTitle>Station tablets</CardTitle>
           <CardDescription>
             Each tablet gets a unique kiosk URL bound to a station. Open that URL on the tablet —
-            no personal login. Token is hashed at rest; rotate if a URL leaks.
+            no personal login. Use Show URL to re-copy a bookmark; rotate only if a URL leaks.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -302,12 +303,25 @@ export function StationSuppliesHub({ items, devices, locations, stationNeeds }: 
                       await updateStationSupplyDevice(device.id, input);
                     }, "Tablet saved.")
                   }
-                  onRotate={() =>
+                  onShowUrl={() =>
+                    run(async () => {
+                      const result = await revealStationSupplyDeviceUrl(device.id);
+                      setRevealedUrl({ id: device.id, url: result.url });
+                    }, "Kiosk URL revealed.")
+                  }
+                  onRotate={() => {
+                    if (
+                      !window.confirm(
+                        "Rotate invalidates the current tablet bookmark. Continue only if the URL leaked or you need a fresh link?"
+                      )
+                    ) {
+                      return;
+                    }
                     run(async () => {
                       const result = await rotateStationSupplyDeviceToken(device.id);
                       setRevealedUrl({ id: device.id, url: result.url });
-                    }, "New kiosk URL minted.")
-                  }
+                    }, "New kiosk URL minted. Update the tablet bookmark.");
+                  }}
                   onDelete={() =>
                     run(async () => {
                       await deleteStationSupplyDevice(device.id);
@@ -453,6 +467,7 @@ function DeviceRow({
   pending,
   revealedUrl,
   onSave,
+  onShowUrl,
   onRotate,
   onDelete,
 }: {
@@ -462,12 +477,14 @@ function DeviceRow({
   pending: boolean;
   revealedUrl: string | null;
   onSave: (input: { name: string; locationId: string; isActive: boolean }) => void;
+  onShowUrl: () => void;
   onRotate: () => void;
   onDelete: () => void;
 }) {
   const [name, setName] = useState(device.name);
   const [locationId, setLocationId] = useState(device.location_id);
   const [isActive, setIsActive] = useState(device.is_active);
+  const [copied, setCopied] = useState(false);
 
   return (
     <li className="space-y-3 p-4">
@@ -498,9 +515,36 @@ function DeviceRow({
         </Select>
       </div>
       {revealedUrl ? (
-        <Textarea readOnly value={revealedUrl} className="min-h-0 font-mono text-xs" rows={2} />
+        <div className="space-y-2">
+          <Textarea readOnly value={revealedUrl} className="min-h-0 font-mono text-xs" rows={2} />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={pending}
+              onClick={async () => {
+                await navigator.clipboard.writeText(revealedUrl);
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 2000);
+              }}
+            >
+              {copied ? "Copied" : "Copy URL"}
+            </Button>
+            <Button type="button" size="sm" variant="outline" asChild>
+              <a href={revealedUrl} target="_blank" rel="noreferrer">
+                Open
+              </a>
+            </Button>
+          </div>
+        </div>
+      ) : device.has_recoverable_token ? (
+        <FieldHint>Use Show URL to re-copy the current kiosk link without invalidating the tablet.</FieldHint>
       ) : (
-        <FieldHint>Token is hashed at rest. Rotate to mint a new kiosk URL for this tablet.</FieldHint>
+        <FieldHint>
+          No recoverable URL yet. Rotate once to enable Show URL, then bookmark that link on the
+          tablet.
+        </FieldHint>
       )}
       <div className="flex flex-wrap gap-2">
         <Button
@@ -510,6 +554,15 @@ function DeviceRow({
           onClick={() => onSave({ name, locationId, isActive })}
         >
           Save
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          disabled={pending || !device.has_recoverable_token}
+          onClick={onShowUrl}
+        >
+          Show URL
         </Button>
         <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onRotate}>
           Rotate URL

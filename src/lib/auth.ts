@@ -21,6 +21,8 @@ export type AuthContext =
   | {
       kind: "authenticated";
       profile: Profile;
+      /** When set in Platform mode, capability/admin gates use this person's access. */
+      viewAsProfile: Profile | null;
       clientId: string;
       isPlatformAdmin: boolean;
       isPlatformOperatorEligible: boolean;
@@ -28,6 +30,51 @@ export type AuthContext =
     };
 
 export { canAuthorTraining, hasRole, isAdmin, isRecruit } from "@/lib/permissions";
+
+async function loadViewAsProfile(
+  viewAsProfileId: string,
+  actingClientId: string
+): Promise<Profile | null> {
+  const admin = createSupabaseServiceClient();
+  const { data, error } = await admin
+    .from("profiles")
+    .select(`*, ${PROFILE_PERMISSION_LEVELS_EMBED}`)
+    .eq("id", viewAsProfileId)
+    .maybeSingle();
+
+  if (error || !data) {
+    if (error) {
+      const fallback = await admin.from("profiles").select("*").eq("id", viewAsProfileId).maybeSingle();
+      if (fallback.error || !fallback.data) return null;
+      const row = fallback.data as Profile;
+      if (
+        row.client_id !== actingClientId ||
+        row.is_platform_operator ||
+        row.is_active === false
+      ) {
+        return null;
+      }
+      return {
+        ...row,
+        ...(await loadProfilePermissionLevels(admin, viewAsProfileId)),
+      };
+    }
+    return null;
+  }
+
+  const parsed = {
+    ...(data as Profile),
+    ...parseProfilePermissionLevels(data as Parameters<typeof parseProfilePermissionLevels>[0]),
+  };
+  if (
+    parsed.client_id !== actingClientId ||
+    parsed.is_platform_operator ||
+    parsed.is_active === false
+  ) {
+    return null;
+  }
+  return parsed;
+}
 
 export const getAuthContext = cache(async (): Promise<AuthContext> => {
   const cookieStore = await cookies();
@@ -108,16 +155,20 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
   let clientId =
     profile.client_id ||
     (typeof user.app_metadata?.client_id === "string" ? user.app_metadata.client_id : "");
+  let viewAsProfile: Profile | null = null;
 
-  // Only elevated platform mode uses acting-department override.
+  // Only elevated platform mode uses acting-department / view-as overrides.
   if (isPlatformAdmin) {
     const { data: acting } = await supabase
       .from("platform_operator_context")
-      .select("acting_client_id")
+      .select("acting_client_id, view_as_profile_id")
       .eq("profile_id", user.id)
       .maybeSingle();
     if (acting?.acting_client_id) {
       clientId = acting.acting_client_id as string;
+    }
+    if (acting?.view_as_profile_id && clientId) {
+      viewAsProfile = await loadViewAsProfile(acting.view_as_profile_id as string, clientId);
     }
   }
 
@@ -126,22 +177,46 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
     redirect("/login?error=client_required");
   }
 
+  // Keep operator identity (id/email) for writes; overlay view-as access flags/levels for gates.
+  const accessProfile = viewAsProfile
+    ? {
+        ...profile,
+        client_id: clientId,
+        is_admin: Boolean(viewAsProfile.is_admin),
+        is_platform_operator: false,
+        platform_operator_eligible: isPlatformOperatorEligible,
+        is_active: true,
+        permission_level_ids: viewAsProfile.permission_level_ids,
+        permission_levels: viewAsProfile.permission_levels,
+      }
+    : {
+        ...profile,
+        client_id: clientId,
+        is_admin: Boolean(profile.is_admin) || isPlatformAdmin,
+        is_platform_operator: Boolean(profile.is_platform_operator) || isPlatformAdmin,
+        platform_operator_eligible: isPlatformOperatorEligible,
+        is_active: true,
+      };
+
   return {
     kind: "authenticated",
-    profile: {
-      ...profile,
-      client_id: clientId,
-      is_admin: Boolean(profile.is_admin) || isPlatformAdmin,
-      is_platform_operator: Boolean(profile.is_platform_operator) || isPlatformAdmin,
-      platform_operator_eligible: isPlatformOperatorEligible,
-      is_active: true,
-    },
+    profile: accessProfile,
+    viewAsProfile,
     clientId,
     isPlatformAdmin,
     isPlatformOperatorEligible,
     mustChangePassword: userMustChangePassword(user),
   };
 });
+
+/** Profile used for nav/capability/admin gates (view-as person when active). */
+export async function getEffectiveAccessProfile(): Promise<Profile> {
+  const ctx = await getAuthContext();
+  if (ctx.kind === "unauthenticated") redirect("/login");
+  if (ctx.kind !== "authenticated") redirect("/");
+  if (ctx.mustChangePassword) redirect(CHANGE_PASSWORD_PATH);
+  return ctx.viewAsProfile ?? ctx.profile;
+}
 
 export async function requirePlatformAdmin(): Promise<Profile> {
   const ctx = await getAuthContext();
@@ -170,7 +245,8 @@ export async function requireUserProfile(options?: {
 
 export async function requireRole(permissionLevelIds: string[]): Promise<Profile> {
   const profile = await requireUserProfile();
-  if (!hasRole(profile, permissionLevelIds) && !profile.is_admin) redirect("/");
+  const access = await getEffectiveAccessProfile();
+  if (!hasRole(access, permissionLevelIds) && !isAdmin(access)) redirect("/");
   return profile;
 }
 
@@ -179,14 +255,15 @@ export async function requireAdmin(): Promise<Profile> {
   if (ctx.kind === "unauthenticated") redirect("/login");
   if (ctx.kind !== "authenticated") redirect("/");
   if (ctx.mustChangePassword) redirect(CHANGE_PASSWORD_PATH);
-  if (!ctx.isPlatformAdmin && !isAdmin(ctx.profile)) redirect("/");
+  if (!isAdmin(ctx.profile)) redirect("/");
   return ctx.profile;
 }
 
 export async function requireCaptainOrAdmin(): Promise<Profile> {
   const profile = await requireUserProfile();
-  if (isAdmin(profile)) return profile;
+  const access = await getEffectiveAccessProfile();
+  if (isAdmin(access)) return profile;
   const { matrix } = await loadCapabilityMatrix();
-  if (!profileHasCapability(profile, "author_training", matrix)) redirect("/");
+  if (!profileHasCapability(access, "author_training", matrix)) redirect("/");
   return profile;
 }

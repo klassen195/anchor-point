@@ -175,17 +175,24 @@ export function isTitleOnlyRank(rank: string | null | undefined) {
   return rankBehavior(rank).title_only;
 }
 
-/** Rank column / badge text: title-only ranks show the title, never the rank name. */
+/**
+ * Rank column / badge text.
+ * Title-only ranks hide the rank name. If Title is set and Rank is not, show Title only.
+ * When both are set, show "Rank · Title".
+ */
 export function formatPersonnelRankDisplay(
   rank: string | null | undefined,
   jobTitle?: string | null
 ) {
+  const title = jobTitle?.trim() || "";
   if (isTitleOnlyRank(rank)) {
-    return jobTitle?.trim() || "—";
+    return title || "—";
   }
-  if (!rank) return "—";
-  if (rankHasTitle(rank) && jobTitle?.trim()) {
-    return `${rank} · ${jobTitle.trim()}`;
+  if (!rank) {
+    return title || "—";
+  }
+  if (title) {
+    return `${rank} · ${title}`;
   }
   return rank;
 }

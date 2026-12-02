@@ -17,7 +17,6 @@ import {
   normalizeSwingUpRanks,
   personnelDisplayName,
   personnelShiftLabel,
-  rankHasTitle,
   taskbookStatusLabel,
   taskbookTimeLeftLabel,
   upcomingFamilyDates,
@@ -153,16 +152,11 @@ export function SupervisorDashboard({
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">
-                    {isTitleOnlyRank(person.rank) ? "Title" : "Rank"}
+                    {!person.rank || isTitleOnlyRank(person.rank) ? "Title" : "Rank"}
                   </dt>
                   <dd className="mt-0.5 font-medium">
                     {formatPersonnelRankDisplay(person.rank, person.job_title)}
                   </dd>
-                  {rankHasTitle(person.rank) &&
-                  !isTitleOnlyRank(person.rank) &&
-                  person.job_title ? (
-                    <dd className="text-xs text-muted-foreground">{person.job_title}</dd>
-                  ) : null}
                 </div>
                 {normalizeSwingUpRanks(person.swing_up).length > 0 ? (
                   <div>

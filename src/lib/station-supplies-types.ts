@@ -19,13 +19,28 @@ export type StationSupplyDevice = {
   location_id: string;
   name: string;
   token_hash: string;
+  /** Present when an encrypted recoverable token is stored (never send ciphertext to the client). */
+  has_recoverable_token: boolean;
   is_active: boolean;
   created_at: string;
   updated_at: string;
 };
 
+/** Internal select includes ciphertext; strip before sending to the client. */
 export const STATION_SUPPLY_DEVICE_SELECT =
-  "id, client_id, location_id, name, token_hash, is_active, created_at, updated_at";
+  "id, client_id, location_id, name, token_hash, token_encrypted, is_active, created_at, updated_at";
+
+export type StationSupplyDeviceRow = Omit<StationSupplyDevice, "has_recoverable_token"> & {
+  token_encrypted: string;
+};
+
+export function toPublicStationSupplyDevice(row: StationSupplyDeviceRow): StationSupplyDevice {
+  const { token_encrypted, ...rest } = row;
+  return {
+    ...rest,
+    has_recoverable_token: Boolean(token_encrypted?.trim()),
+  };
+}
 
 export type StationSupplyRequestStatus = "open" | "fulfilled";
 
