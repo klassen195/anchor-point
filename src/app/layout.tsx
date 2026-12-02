@@ -23,7 +23,10 @@ export const metadata: Metadata = {
 
 async function isKioskRequest() {
   const pathname = (await headers()).get("x-pathname") ?? "";
-  return pathname.startsWith("/signage/view/");
+  return (
+    pathname.startsWith("/signage/view/") ||
+    pathname.startsWith("/station-supplies/kiosk/")
+  );
 }
 
 export default async function RootLayout({

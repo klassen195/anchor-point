@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -312,6 +312,9 @@ export function PermissionMatrixEditor({
   capabilityPlacements: CapabilityPlacement[];
 }) {
   const router = useRouter();
+  // Stable DndContext ids keep aria-describedby consistent across SSR/hydration
+  const levelsDndId = useId();
+  const capabilitiesDndId = useId();
   const [placements, setPlacements] = useState(() =>
     normalizeCapabilityPlacements(capabilityPlacements)
   );
@@ -512,6 +515,7 @@ export function PermissionMatrixEditor({
                 </div>
               ) : null}
               <DndContext
+                id={levelsDndId}
                 sensors={sensors}
                 collisionDetection={closestCenter}
                 onDragEnd={handleLevelDragEnd}
@@ -653,6 +657,7 @@ export function PermissionMatrixEditor({
               ) : null}
             </div>
             <DndContext
+              id={capabilitiesDndId}
               sensors={sensors}
               collisionDetection={closestCenter}
               onDragEnd={handleCapabilityDragEnd}

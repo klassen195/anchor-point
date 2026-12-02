@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import {
   Document,
   Image,
@@ -90,6 +91,20 @@ const styles = StyleSheet.create({
     width: 54,
     height: 36,
     objectFit: "contain",
+  },
+  groupHeader: {
+    marginTop: 12,
+    marginBottom: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    backgroundColor: "#e8eef5",
+    borderLeftWidth: 3,
+    borderLeftColor: "#1e3a5f",
+  },
+  groupHeaderText: {
+    fontFamily: "Helvetica-Bold",
+    fontSize: 10,
+    color: "#1e3a5f",
   },
   footer: {
     position: "absolute",
@@ -220,18 +235,60 @@ export function ReportPdfDocument({
   meta,
   columns,
   rows,
+  groupByKey,
 }: {
   branding: ReportBranding;
   meta: ReportExportMeta;
   columns: ReportColumn[];
   rows: Record<string, unknown>[];
+  groupByKey?: string;
 }) {
   const generatedAt = meta.generatedAt ?? new Date();
-  const flex = columnFlex(columns.length);
+  const tableColumns = groupByKey
+    ? columns.filter((column) => column.key !== groupByKey)
+    : columns;
+  const flex = columnFlex(tableColumns.length);
+
+  const body: ReactNode[] = [];
+  let lastGroup: string | null = null;
+  let rowInGroup = 0;
+
+  rows.forEach((row, index) => {
+    if (groupByKey) {
+      const group = row[groupByKey] == null ? "" : String(row[groupByKey]);
+      if (group !== lastGroup) {
+        lastGroup = group;
+        rowInGroup = 0;
+        body.push(
+          <View key={`group-${group}-${index}`} style={styles.groupHeader} wrap={false}>
+            <Text style={styles.groupHeaderText}>{group || "Unassigned"}</Text>
+          </View>
+        );
+      }
+    }
+
+    const alt = rowInGroup % 2 === 1;
+    rowInGroup += 1;
+    body.push(
+      <View
+        key={`row-${index}`}
+        style={alt ? [styles.tableRow, styles.tableRowAlt] : styles.tableRow}
+        wrap={false}
+      >
+        {tableColumns.map((column) => (
+          <PdfCell key={column.key} column={column} row={row} flex={flex} />
+        ))}
+      </View>
+    );
+  });
 
   return (
     <Document>
-      <Page size="LETTER" orientation={columns.length > 6 ? "landscape" : "portrait"} style={styles.page}>
+      <Page
+        size="LETTER"
+        orientation={tableColumns.length > 6 ? "landscape" : "portrait"}
+        style={styles.page}
+      >
         <View style={styles.header} fixed>
           {branding.logoDataUrl ? (
             <Image src={branding.logoDataUrl} style={styles.logo} />
@@ -251,7 +308,7 @@ export function ReportPdfDocument({
         </View>
 
         <View style={styles.tableHeader} fixed>
-          {columns.map((column) => (
+          {tableColumns.map((column) => (
             <Text
               key={column.key}
               style={[styles.cell, styles.headerCell, { flex }]}
@@ -261,17 +318,7 @@ export function ReportPdfDocument({
           ))}
         </View>
 
-        {rows.map((row, index) => (
-          <View
-            key={index}
-            style={index % 2 === 1 ? [styles.tableRow, styles.tableRowAlt] : styles.tableRow}
-            wrap={false}
-          >
-            {columns.map((column) => (
-              <PdfCell key={column.key} column={column} row={row} flex={flex} />
-            ))}
-          </View>
-        ))}
+        {body}
 
         <View style={styles.footer} fixed>
           <Text>{branding.departmentName} · Reports</Text>
@@ -290,6 +337,7 @@ export async function downloadReportPdf(input: {
   meta: ReportExportMeta;
   columns: ReportColumn[];
   rows: Record<string, unknown>[];
+  groupByKey?: string;
 }) {
   const rows = await prepareImageCellsForPdf(input.columns, input.rows);
   const blob = await pdf(
@@ -298,6 +346,7 @@ export async function downloadReportPdf(input: {
       meta={input.meta}
       columns={input.columns}
       rows={rows}
+      groupByKey={input.groupByKey}
     />
   ).toBlob();
   const url = URL.createObjectURL(blob);

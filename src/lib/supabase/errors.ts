@@ -271,6 +271,18 @@ export function isMissingSignageTables(error: { code?: string; message?: string 
   );
 }
 
+export function isMissingStationSuppliesTables(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  return (
+    error.code === "PGRST205" ||
+    (error.message?.includes("station_supply_items") ?? false) ||
+    (error.message?.includes("station_supply_devices") ?? false) ||
+    (error.message?.includes("station_supply_requests") ?? false) ||
+    (error.message?.includes("station_supply_request_lines") ?? false) ||
+    (error.message?.includes("Could not find the table") ?? false)
+  );
+}
+
 export function isMissingRopeInventory(error: PostgrestError | null) {
   if (!error) return false;
   return (

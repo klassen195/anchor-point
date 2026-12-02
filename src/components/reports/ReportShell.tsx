@@ -57,6 +57,7 @@ export function ReportShell({
   branding,
   columns,
   rows,
+  groupByKey,
   filterSummary,
   filenameBase,
   filters,
@@ -69,6 +70,8 @@ export function ReportShell({
   branding: ReportBranding;
   columns: ReportColumn[];
   rows: Record<string, unknown>[];
+  /** When set, rows stay grouped under section headers for this field (e.g. station). */
+  groupByKey?: string;
   filterSummary?: string;
   filenameBase: string;
   filters?: React.ReactNode;
@@ -117,6 +120,9 @@ export function ReportShell({
         if (value !== selected) return false;
       }
       if (!q) return true;
+      if (groupByKey && String(row[groupByKey] ?? "").toLowerCase().includes(q)) {
+        return true;
+      }
       return columns.some((column) => {
         if (column.format === "image") {
           const fileNameKey = column.fileNameKey;
@@ -128,12 +134,21 @@ export function ReportShell({
           .includes(q);
       });
     });
-  }, [columns, facetFilters, facetValues, query, rows]);
+  }, [columns, facetFilters, facetValues, groupByKey, query, rows]);
 
   const sortedRows = useMemo(() => {
-    if (!sortKey) return filteredRows;
     const copy = [...filteredRows];
     copy.sort((a, b) => {
+      if (groupByKey) {
+        const ga = a[groupByKey] == null ? "" : String(a[groupByKey]);
+        const gb = b[groupByKey] == null ? "" : String(b[groupByKey]);
+        const groupCmp = ga.localeCompare(gb, undefined, {
+          numeric: true,
+          sensitivity: "base",
+        });
+        if (groupCmp !== 0) return groupCmp;
+      }
+      if (!sortKey) return 0;
       const av = a[sortKey];
       const bv = b[sortKey];
       const as = av == null ? "" : String(av);
@@ -142,7 +157,13 @@ export function ReportShell({
       return sortDir === "asc" ? cmp : -cmp;
     });
     return copy;
-  }, [filteredRows, sortDir, sortKey]);
+  }, [filteredRows, groupByKey, sortDir, sortKey]);
+
+  const exportColumns = useMemo(() => {
+    if (!groupByKey) return visibleColumns;
+    if (visibleColumns.some((column) => column.key === groupByKey)) return visibleColumns;
+    return [{ key: groupByKey, header: "Station" }, ...visibleColumns];
+  }, [groupByKey, visibleColumns]);
 
   const filteredHoursTotal = useMemo(() => {
     if (!columns.some((column) => column.key === "hours")) return null;
@@ -177,7 +198,7 @@ export function ReportShell({
 
   function onCsv() {
     setError(null);
-    const csv = buildCsv(visibleColumns, sortedRows);
+    const csv = buildCsv(exportColumns, sortedRows);
     downloadCsv(`${filenameBase}.csv`, csv);
   }
 
@@ -189,8 +210,9 @@ export function ReportShell({
           filename: `${filenameBase}.pdf`,
           branding,
           meta: { title, filterSummary, generatedAt: new Date() },
-          columns: visibleColumns,
+          columns: exportColumns,
           rows: sortedRows,
+          groupByKey,
         });
       } catch (err) {
         setError(err instanceof Error ? err.message : "PDF export failed.");
@@ -313,6 +335,7 @@ export function ReportShell({
       <ReportDataTable
         columns={visibleColumns}
         rows={sortedRows}
+        groupByKey={groupByKey}
         sortKey={sortKey}
         sortDir={sortDir}
         onToggleSort={toggleSort}
@@ -324,12 +347,14 @@ export function ReportShell({
 export function ReportDataTable({
   columns,
   rows,
+  groupByKey,
   sortKey,
   sortDir,
   onToggleSort,
 }: {
   columns: ReportColumn[];
   rows: Record<string, unknown>[];
+  groupByKey?: string;
   sortKey: string | null;
   sortDir: "asc" | "desc";
   onToggleSort: (key: string) => void;
@@ -338,6 +363,73 @@ export function ReportDataTable({
     return (
       <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
         No rows match the current filters.
+      </div>
+    );
+  }
+
+  if (groupByKey) {
+    const groups: { key: string; rows: Record<string, unknown>[] }[] = [];
+    for (const row of rows) {
+      const key = row[groupByKey] == null ? "" : String(row[groupByKey]);
+      const last = groups[groups.length - 1];
+      if (last && last.key === key) {
+        last.rows.push(row);
+      } else {
+        groups.push({ key, rows: [row] });
+      }
+    }
+
+    return (
+      <div className="space-y-6">
+        {groups.map((group) => (
+          <div key={group.key || "blank"} className="overflow-hidden rounded-lg border">
+            <div className="border-b bg-muted px-4 py-3">
+              <h2 className="text-base font-semibold tracking-tight">
+                {group.key || "Unassigned"}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                {group.rows.length} item{group.rows.length === 1 ? "" : "s"}
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="border-b bg-muted/40">
+                  <tr>
+                    {columns.map((column) => (
+                      <th key={column.key} className="px-3 py-2 font-medium">
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 hover:text-foreground"
+                          onClick={() => onToggleSort(column.key)}
+                        >
+                          {column.header}
+                          {sortKey === column.key ? (
+                            sortDir === "asc" ? (
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            ) : (
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            )
+                          ) : null}
+                        </button>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {group.rows.map((row, index) => (
+                    <tr key={index} className="border-b last:border-0 odd:bg-muted/20">
+                      {columns.map((column) => (
+                        <td key={column.key} className="px-3 py-2 align-top">
+                          {reportCellDisplay(column, row)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ))}
       </div>
     );
   }

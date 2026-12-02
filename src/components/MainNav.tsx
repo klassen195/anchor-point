@@ -24,6 +24,7 @@ import {
   Handshake,
   FileBarChart,
   Monitor,
+  ScanBarcode,
   type LucideIcon,
 } from "lucide-react";
 import { signOut } from "@/app/actions";
@@ -78,6 +79,11 @@ const MODULE_NAV: Partial<
   author_training: { href: "/instructor", label: "Instructor", icon: BookOpen },
   access_reports: { href: "/reports", label: "Reports", icon: FileBarChart },
   access_signage: { href: "/signage", label: "Signage", icon: Monitor },
+  access_station_supplies: {
+    href: "/station-supplies",
+    label: "Station Supplies",
+    icon: ScanBarcode,
+  },
 };
 
 function authNavItemsFor(options: {

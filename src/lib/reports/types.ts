@@ -66,6 +66,14 @@ export const REPORT_CATALOG: ReportDefinition[] = [
     href: "/reports/ppe-due",
     requiredCapabilities: ["access_assets"],
   },
+  {
+    id: "station-supplies-restock",
+    title: "Station supplies restock",
+    description:
+      "Open station needs lists from supply tablets, aggregated by station and item.",
+    href: "/reports/station-supplies-restock",
+    requiredCapabilities: ["access_station_supplies"],
+  },
 ];
 
 export type ReportColumn = {

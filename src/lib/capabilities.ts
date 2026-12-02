@@ -11,6 +11,7 @@ export const APP_CAPABILITIES = [
   "access_reports",
   "access_pdip",
   "access_signage",
+  "access_station_supplies",
   "browse_program_catalog",
   "self_enroll",
   "author_training",
@@ -105,6 +106,12 @@ export const capabilityMeta: Record<
     label: "Signage",
     description:
       "Configure campus room displays fed by Outlook calendars for BrightSign players.",
+  },
+  access_station_supplies: {
+    group: "Modules",
+    label: "Station Supplies",
+    description:
+      "Manage the supply catalog and station kiosk devices, and review restock requests from stations.",
   },
   browse_program_catalog: {
     group: "Training",

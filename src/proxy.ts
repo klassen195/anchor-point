@@ -13,6 +13,8 @@ function isPublicPath(pathname: string) {
     pathname.startsWith("/auth") ||
     pathname.startsWith("/signage/view/") ||
     pathname.startsWith("/api/signage/kiosk/") ||
+    pathname.startsWith("/station-supplies/kiosk/") ||
+    pathname.startsWith("/api/station-supplies/kiosk/") ||
     pathname.startsWith("/api/cron/") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||

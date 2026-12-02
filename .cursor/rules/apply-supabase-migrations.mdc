@@ -1,0 +1,28 @@
+---
+description: Always apply new Supabase SQL migrations to the remote project after writing them
+alwaysApply: true
+---
+
+# Apply Supabase migrations automatically
+
+Whenever you create or update a file under `supabase/migrations/`, **also apply it immediately** to the Anchor Point Supabase project. Do not leave migrations as file-only or tell the user to run them manually.
+
+## Target
+
+- Project: **anchorpoint** (`mhqywvhmlpmoxpzhvgda`)
+- Prefer Supabase MCP `apply_migration` with:
+  - `project_id`: `mhqywvhmlpmoxpzhvgda`
+  - `name`: snake_case name matching the migration (e.g. `station_supplies_module`)
+  - `query`: full SQL contents of the migration file
+
+## Workflow
+
+1. Write the migration file under `supabase/migrations/`
+2. Call `apply_migration` with the full SQL in the same turn (or immediately after)
+3. Verify with `list_migrations` or a quick `execute_sql` check if the change is critical
+4. If apply fails, fix the SQL and re-apply; do not stop at “run this in the SQL editor”
+
+## Notes
+
+- Keep the local migration file as the source of truth; MCP apply records it on the remote history
+- For destructive DDL, still apply after the change is intentional — ask only when the user has not already approved the destructive change
