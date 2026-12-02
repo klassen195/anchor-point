@@ -11,6 +11,8 @@ import {
   decryptDeviceToken,
   encryptDeviceToken,
   hashDeviceToken,
+  normalizeDeviceToken,
+  stationSupplyKioskPath,
 } from "@/lib/station-supplies/crypto";
 import {
   STATION_SUPPLY_DEVICE_SELECT,
@@ -145,13 +147,14 @@ export async function createStationSupplyDevice(input: {
   if (!locationId) throw new Error("Choose a station.");
 
   const token = createDeviceToken();
+  const tokenKey = normalizeDeviceToken(token);
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("station_supply_devices")
     .insert({
       name,
       location_id: locationId,
-      token_hash: hashDeviceToken(token),
+      token_hash: hashDeviceToken(tokenKey),
       token_encrypted: encryptDeviceToken(token),
       is_active: true,
     })
@@ -166,7 +169,7 @@ export async function createStationSupplyDevice(input: {
   return {
     device: toPublicStationSupplyDevice(data as StationSupplyDeviceRow),
     token,
-    url: `${origin}/station-supplies/kiosk/${token}`,
+    url: `${origin}${stationSupplyKioskPath(token)}`,
   };
 }
 
@@ -209,11 +212,12 @@ export async function rotateStationSupplyDeviceToken(
 ): Promise<{ token: string; url: string }> {
   await requireClientId();
   const token = createDeviceToken();
+  const tokenKey = normalizeDeviceToken(token);
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase
     .from("station_supply_devices")
     .update({
-      token_hash: hashDeviceToken(token),
+      token_hash: hashDeviceToken(tokenKey),
       token_encrypted: encryptDeviceToken(token),
     })
     .eq("id", id);
@@ -222,7 +226,7 @@ export async function rotateStationSupplyDeviceToken(
 
   const origin = await originFromHeaders();
   revalidateStationSupplies();
-  return { token, url: `${origin}/station-supplies/kiosk/${token}` };
+  return { token, url: `${origin}${stationSupplyKioskPath(token)}` };
 }
 
 /** Re-show the existing kiosk URL without rotating (invalidating) the tablet bookmark. */
@@ -244,7 +248,8 @@ export async function revealStationSupplyDeviceUrl(id: string): Promise<{ url: s
 
   const token = decryptDeviceToken(encrypted);
   const origin = await originFromHeaders();
-  return { url: `${origin}/station-supplies/kiosk/${token}` };
+  // Legacy long tokens still open under /s/...; new codes are short Crockford groups.
+  return { url: `${origin}${stationSupplyKioskPath(token)}` };
 }
 
 export async function deleteStationSupplyDevice(id: string) {

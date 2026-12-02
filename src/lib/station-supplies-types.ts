@@ -96,6 +96,8 @@ export type StationSupplyKioskPayload = {
   deviceName: string;
   locationId: string;
   locationName: string;
+  /** Signed URL for the station logo, if configured. */
+  locationLogoUrl: string | null;
   items: StationSupplyKioskItem[];
   /** Open running needs list for this station (cleared by logistics when delivered). */
   needed: StationSupplyKioskNeededLine[];

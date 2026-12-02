@@ -25,6 +25,7 @@ async function isKioskRequest() {
   const pathname = (await headers()).get("x-pathname") ?? "";
   return (
     pathname.startsWith("/signage/view/") ||
+    pathname.startsWith("/s/") ||
     pathname.startsWith("/station-supplies/kiosk/")
   );
 }

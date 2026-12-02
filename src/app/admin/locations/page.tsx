@@ -3,6 +3,7 @@ import { MapPin } from "lucide-react";
 import { requireCapability } from "@/lib/capability-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isMissingLocationsTable } from "@/lib/supabase/errors";
+import { getLocationLogoSignedUrl } from "@/lib/location-logo";
 import { LOCATION_SELECT, type Location } from "@/lib/locations-types";
 import { LocationsAdmin } from "@/components/LocationsAdmin";
 import { Button } from "@/components/ui/Button";
@@ -32,6 +33,15 @@ export default async function AdminLocationsPage() {
   }
   if (error) throw error;
 
+  const locations = (data ?? []) as Location[];
+  const logoPreviewEntries = await Promise.all(
+    locations.map(async (location) => [
+      location.id,
+      await getLocationLogoSignedUrl(location.logo_storage_path),
+    ] as const)
+  );
+  const logoPreviewUrls = Object.fromEntries(logoPreviewEntries);
+
   return (
     <div className="container mx-auto max-w-5xl px-4 py-8">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -41,7 +51,8 @@ export default async function AdminLocationsPage() {
             <h1 className="text-4xl font-bold">Locations</h1>
           </div>
           <p className="text-lg text-muted-foreground">
-            Manage stations and other sites used when assigning assets.
+            Manage stations and other sites used when assigning assets. Upload a station logo for
+            the supplies kiosk.
           </p>
         </div>
         <Button variant="outline" asChild>
@@ -49,7 +60,7 @@ export default async function AdminLocationsPage() {
         </Button>
       </div>
 
-      <LocationsAdmin locations={(data ?? []) as Location[]} />
+      <LocationsAdmin locations={locations} logoPreviewUrls={logoPreviewUrls} />
     </div>
   );
 }

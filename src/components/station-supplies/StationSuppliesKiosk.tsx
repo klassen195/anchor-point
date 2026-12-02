@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import type {
   StationSupplyKioskItem,
+  StationSupplyKioskNeededLine,
   StationSupplyKioskPayload,
 } from "@/lib/station-supplies-types";
 import { cn } from "@/lib/cn";
@@ -79,26 +80,57 @@ export function StationSuppliesKiosk({ token, initial }: Props) {
     window.setTimeout(() => setFeedback(null), 2500);
   }
 
+  async function postKiosk(
+    body: Record<string, unknown>
+  ): Promise<StationSupplyKioskPayload> {
+    const res = await fetch(`/api/station-supplies/kiosk/${encodeURIComponent(token)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payloadBody = (await res.json().catch(() => ({}))) as StationSupplyKioskPayload & {
+      error?: string;
+    };
+    if (!res.ok) {
+      throw new Error(payloadBody.error || "Failed to update list.");
+    }
+    return payloadBody;
+  }
+
   async function addItem(item: StationSupplyKioskItem) {
     if (busy) return;
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/station-supplies/kiosk/${encodeURIComponent(token)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId: item.id, quantity: 1 }),
-      });
-      const body = (await res.json().catch(() => ({}))) as StationSupplyKioskPayload & {
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(body.error || "Failed to add item.");
-      }
-      setPayload(body);
+      const next = await postKiosk({ itemId: item.id, quantity: 1 });
+      setPayload(next);
       flash("ok", `Added ${item.name}`);
     } catch (err) {
       flash("error", err instanceof Error ? err.message : "Failed to add item.");
+    } finally {
+      setBusy(false);
+      if (!lookupOpen) inputRef.current?.focus();
+    }
+  }
+
+  async function setLineQuantity(line: StationSupplyKioskNeededLine, quantity: number) {
+    if (busy) return;
+    const nextQty = Math.max(0, Math.floor(quantity) || 0);
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const next = await postKiosk({
+        action: "setQuantity",
+        itemId: line.itemId ?? undefined,
+        lineId: line.lineId,
+        quantity: nextQty,
+      });
+      setPayload(next);
+      if (nextQty === 0) {
+        flash("ok", `Removed ${line.name}`);
+      }
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "Failed to update quantity.");
     } finally {
       setBusy(false);
       if (!lookupOpen) inputRef.current?.focus();
@@ -134,7 +166,18 @@ export function StationSuppliesKiosk({ token, initial }: Props) {
         <p className="mt-1 text-sm text-zinc-400">{payload.deviceName}</p>
       </header>
 
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-6 py-6 pr-16">
+      <div className="relative flex flex-1 flex-col">
+        {payload.locationLogoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={payload.locationLogoUrl}
+            alt=""
+            aria-hidden
+            className="pointer-events-none absolute left-4 top-4 h-[18.375rem] w-[18.375rem] object-contain opacity-40 sm:h-[21rem] sm:w-[21rem]"
+          />
+        ) : null}
+
+        <div className="relative mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-6 py-6 pr-16">
         <form
           className="space-y-2"
           onSubmit={(event) => {
@@ -159,7 +202,8 @@ export function StationSuppliesKiosk({ token, initial }: Props) {
           />
           <p className="text-xs text-zinc-500">
             Scanned items stay on this station’s needs list until logistics delivers and clears it.
-            Scan again to increase quantity. If the scanner fails, tap Lookup on the right.
+            Use + / − on the list to fix mistakes, or Remove to take an item off. If the scanner
+            fails, tap Lookup on the right.
           </p>
         </form>
 
@@ -195,7 +239,7 @@ export function StationSuppliesKiosk({ token, initial }: Props) {
               {payload.needed.map((line) => (
                 <li
                   key={line.lineId}
-                  className="flex items-center gap-3 bg-zinc-900/60 px-4 py-3"
+                  className="flex flex-wrap items-center gap-3 bg-zinc-900/60 px-4 py-3"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{line.name}</div>
@@ -204,14 +248,59 @@ export function StationSuppliesKiosk({ token, initial }: Props) {
                       {line.unit ? ` · ${line.unit}` : null}
                     </div>
                   </div>
-                  <span className="shrink-0 text-lg font-semibold tabular-nums">
-                    ×{line.quantity}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="h-11 w-11 rounded-md border border-zinc-700 text-xl active:bg-zinc-800"
+                      disabled={busy}
+                      onClick={() => void setLineQuantity(line, line.quantity - 1)}
+                      aria-label={`Decrease ${line.name}`}
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      inputMode="numeric"
+                      defaultValue={line.quantity}
+                      key={`${line.lineId}-${line.quantity}`}
+                      disabled={busy}
+                      onBlur={(e) => {
+                        const value = Math.floor(Number(e.target.value));
+                        if (!Number.isFinite(value) || value === line.quantity) return;
+                        void setLineQuantity(line, value < 1 ? 0 : value);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter") return;
+                        e.currentTarget.blur();
+                      }}
+                      className="w-16 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-2 text-center text-lg tabular-nums"
+                      aria-label={`${line.name} quantity`}
+                    />
+                    <button
+                      type="button"
+                      className="h-11 w-11 rounded-md border border-zinc-700 text-xl active:bg-zinc-800"
+                      disabled={busy}
+                      onClick={() => void setLineQuantity(line, line.quantity + 1)}
+                      aria-label={`Increase ${line.name}`}
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      className="ml-1 text-sm text-red-400"
+                      disabled={busy}
+                      onClick={() => void setLineQuantity(line, 0)}
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
           )}
         </section>
+        </div>
       </div>
 
       <button

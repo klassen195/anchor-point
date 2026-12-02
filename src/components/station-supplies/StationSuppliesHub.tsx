@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Search } from "lucide-react";
 import {
   clearStationSupplyNeeds,
   createStationSupplyDevice,
@@ -40,11 +41,20 @@ export function StationSuppliesHub({ items, devices, locations, stationNeeds }: 
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revealedUrl, setRevealedUrl] = useState<{ id: string; url: string } | null>(null);
+  const [catalogQuery, setCatalogQuery] = useState("");
 
   const locationName = useMemo(() => {
     const map = new Map(locations.map((l) => [l.id, l.name]));
     return (id: string) => map.get(id) ?? "Unknown station";
   }, [locations]);
+
+  const filteredItems = useMemo(() => {
+    const q = catalogQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((item) =>
+      [item.name, item.barcode, item.unit, item.notes].join(" ").toLowerCase().includes(q)
+    );
+  }, [items, catalogQuery]);
 
   function run(action: () => Promise<void>, successMessage?: string) {
     setMessage(null);
@@ -204,25 +214,41 @@ export function StationSuppliesHub({ items, devices, locations, stationNeeds }: 
             {items.length === 0 ? (
               <p className="text-sm text-muted-foreground">No catalog items yet.</p>
             ) : (
-              <ul className="max-h-[28rem] divide-y overflow-y-auto rounded-lg border">
-                {items.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    pending={pending}
-                    onSave={(input) =>
-                      run(async () => {
-                        await updateStationSupplyItem(item.id, input);
-                      }, "Item saved.")
-                    }
-                    onDelete={() =>
-                      run(async () => {
-                        await deleteStationSupplyItem(item.id);
-                      }, "Item deleted.")
-                    }
+              <>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={catalogQuery}
+                    onChange={(e) => setCatalogQuery(e.target.value)}
+                    placeholder="Search by name or barcode…"
+                    className="pl-9"
+                    aria-label="Search catalog"
                   />
-                ))}
-              </ul>
+                </div>
+                {filteredItems.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No items match that search.</p>
+                ) : (
+                  <ul className="max-h-[28rem] divide-y overflow-y-auto rounded-lg border">
+                    {filteredItems.map((item) => (
+                      <ItemRow
+                        key={item.id}
+                        item={item}
+                        pending={pending}
+                        onSave={(input) =>
+                          run(async () => {
+                            await updateStationSupplyItem(item.id, input);
+                          }, "Item saved.")
+                        }
+                        onDelete={() =>
+                          run(async () => {
+                            await deleteStationSupplyItem(item.id);
+                          }, "Item deleted.")
+                        }
+                      />
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
           </div>
         </CardContent>

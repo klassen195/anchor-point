@@ -1,5 +1,6 @@
 import { createSupabaseServiceClient } from "@/lib/supabase/admin";
-import { hashDeviceToken } from "@/lib/station-supplies/crypto";
+import { getLocationLogoSignedUrlService } from "@/lib/location-logo";
+import { hashDeviceToken, normalizeDeviceToken } from "@/lib/station-supplies/crypto";
 import {
   STATION_SUPPLY_DEVICE_SELECT,
   STATION_SUPPLY_ITEM_SELECT,
@@ -20,15 +21,14 @@ type DeviceRow = {
   name: string;
 };
 
-async function loadDeviceByToken(token: string): Promise<DeviceRow | null> {
-  const trimmed = token.trim();
-  if (!trimmed) return null;
-
-  const admin = createSupabaseServiceClient();
+async function findActiveDeviceByTokenHash(
+  admin: ReturnType<typeof createSupabaseServiceClient>,
+  tokenHash: string
+): Promise<DeviceRow | null> {
   const { data, error } = await admin
     .from("station_supply_devices")
     .select(STATION_SUPPLY_DEVICE_SELECT)
-    .eq("token_hash", hashDeviceToken(trimmed))
+    .eq("token_hash", tokenHash)
     .eq("is_active", true)
     .maybeSingle();
 
@@ -42,6 +42,22 @@ async function loadDeviceByToken(token: string): Promise<DeviceRow | null> {
     location_id: row.location_id,
     name: row.name,
   };
+}
+
+async function loadDeviceByToken(token: string): Promise<DeviceRow | null> {
+  const trimmed = token.trim();
+  if (!trimmed) return null;
+
+  const admin = createSupabaseServiceClient();
+
+  // Exact hash first — preserves legacy long base64url bookmarks.
+  const exact = await findActiveDeviceByTokenHash(admin, hashDeviceToken(trimmed));
+  if (exact) return exact;
+
+  // Then normalized Crockford form (hyphens / case / confusable letters).
+  const normalized = normalizeDeviceToken(trimmed);
+  if (!normalized || normalized === trimmed) return null;
+  return findActiveDeviceByTokenHash(admin, hashDeviceToken(normalized));
 }
 
 async function loadNeededLinesForLocation(
@@ -135,7 +151,11 @@ export async function loadStationSupplyKioskByToken(
   const admin = createSupabaseServiceClient();
   const [{ data: location, error: locationError }, { data: items, error: itemsError }] =
     await Promise.all([
-      admin.from("locations").select("id, name").eq("id", device.location_id).maybeSingle(),
+      admin
+        .from("locations")
+        .select("id, name, logo_storage_path")
+        .eq("id", device.location_id)
+        .maybeSingle(),
       admin
         .from("station_supply_items")
         .select(STATION_SUPPLY_ITEM_SELECT)
@@ -148,14 +168,23 @@ export async function loadStationSupplyKioskByToken(
   if (itemsError) throw new Error(itemsError.message);
   if (!location) return null;
 
+  const locationRow = location as {
+    id: string;
+    name: string;
+    logo_storage_path: string | null;
+  };
   const catalog = (items ?? []) as StationSupplyItem[];
-  const needed = await loadNeededLinesForLocation(admin, device.location_id, catalog);
+  const [needed, locationLogoUrl] = await Promise.all([
+    loadNeededLinesForLocation(admin, device.location_id, catalog),
+    getLocationLogoSignedUrlService(locationRow.logo_storage_path),
+  ]);
 
   return {
     deviceId: device.id,
     deviceName: device.name,
     locationId: device.location_id,
-    locationName: (location as { name: string }).name,
+    locationName: locationRow.name,
+    locationLogoUrl,
     items: catalog.map((item) => ({
       id: item.id,
       name: item.name,
@@ -227,6 +256,94 @@ export async function addStationSupplyKioskItem(input: {
     .from("station_supply_requests")
     .update({ device_id: device.id })
     .eq("id", requestId);
+
+  const payload = await loadStationSupplyKioskByToken(input.token);
+  if (!payload) throw new Error("Device not found or inactive.");
+  return payload;
+}
+
+/**
+ * Set the total quantity for an item on the station needs list.
+ * Quantity 0 removes the item.
+ */
+export async function setStationSupplyKioskItemQuantity(input: {
+  token: string;
+  itemId?: string | null;
+  lineId?: string;
+  quantity: number;
+}): Promise<StationSupplyKioskPayload> {
+  const device = await loadDeviceByToken(input.token);
+  if (!device) throw new Error("Device not found or inactive.");
+
+  const quantity = Math.floor(Number(input.quantity));
+  if (!Number.isFinite(quantity) || quantity < 0) {
+    throw new Error("Quantity must be zero or greater.");
+  }
+
+  const itemId = input.itemId?.trim() || null;
+  const lineId = input.lineId?.trim() || null;
+  if (!itemId && !lineId) throw new Error("Item is required.");
+
+  const admin = createSupabaseServiceClient();
+  const { data: requests, error: requestsError } = await admin
+    .from("station_supply_requests")
+    .select("id")
+    .eq("location_id", device.location_id)
+    .eq("status", "open");
+
+  if (requestsError) throw new Error(requestsError.message);
+  const requestIds = ((requests ?? []) as { id: string }[]).map((r) => r.id);
+  if (requestIds.length === 0) {
+    throw new Error("Nothing on the needs list to update.");
+  }
+
+  let linesQuery = admin
+    .from("station_supply_request_lines")
+    .select(STATION_SUPPLY_REQUEST_LINE_SELECT)
+    .in("request_id", requestIds);
+
+  if (itemId) {
+    linesQuery = linesQuery.eq("item_id", itemId);
+  } else {
+    linesQuery = linesQuery.eq("id", lineId!);
+  }
+
+  const { data: lines, error: linesError } = await linesQuery;
+  if (linesError) throw new Error(linesError.message);
+
+  const matched = (lines ?? []) as StationSupplyRequestLine[];
+  if (matched.length === 0) {
+    throw new Error("That item is no longer on the needs list.");
+  }
+
+  if (quantity === 0) {
+    const { error: deleteError } = await admin
+      .from("station_supply_request_lines")
+      .delete()
+      .in(
+        "id",
+        matched.map((line) => line.id)
+      );
+    if (deleteError) throw new Error(deleteError.message);
+  } else {
+    const [primary, ...extras] = matched;
+    const { error: updateError } = await admin
+      .from("station_supply_request_lines")
+      .update({ quantity })
+      .eq("id", primary.id);
+    if (updateError) throw new Error(updateError.message);
+
+    if (extras.length > 0) {
+      const { error: deleteError } = await admin
+        .from("station_supply_request_lines")
+        .delete()
+        .in(
+          "id",
+          extras.map((line) => line.id)
+        );
+      if (deleteError) throw new Error(deleteError.message);
+    }
+  }
 
   const payload = await loadStationSupplyKioskByToken(input.token);
   if (!payload) throw new Error("Device not found or inactive.");

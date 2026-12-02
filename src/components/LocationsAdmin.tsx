@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -23,10 +23,18 @@ import { GripVertical } from "lucide-react";
 import {
   createLocation,
   deleteLocation,
+  prepareLocationLogoUpload,
+  removeLocationLogo,
   reorderLocations,
   updateLocation,
 } from "@/app/admin/locations/actions";
-import type { Location } from "@/lib/locations-types";
+import {
+  STATION_LOGO_ACCEPT,
+  STATION_LOGOS_BUCKET,
+  isStationLogoMimeType,
+  type Location,
+} from "@/lib/locations-types";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/cn";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -104,8 +112,15 @@ export function CreateLocationForm() {
   );
 }
 
-function SortableLocationRow({ location }: { location: Location }) {
+function SortableLocationRow({
+  location,
+  logoPreviewUrl,
+}: {
+  location: Location;
+  logoPreviewUrl: string | null;
+}) {
   const router = useRouter();
+  const logoInputRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(location.name);
   const [notes, setNotes] = useState(location.notes);
@@ -132,6 +147,42 @@ function SortableLocationRow({ location }: { location: Location }) {
     setEditing(false);
   }
 
+  function onLogoSelected(file: File | null) {
+    if (!file) return;
+    setError(null);
+    if (!isStationLogoMimeType(file.type)) {
+      setError("Logo must be a JPEG, PNG, or WebP image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Logo must be 5 MB or smaller.");
+      return;
+    }
+
+    startTransition(async () => {
+      try {
+        const { storagePath } = await prepareLocationLogoUpload({
+          locationId: location.id,
+          fileName: file.name,
+          mimeType: file.type,
+        });
+        const supabase = createSupabaseBrowserClient();
+        const { error: uploadError } = await supabase.storage
+          .from(STATION_LOGOS_BUCKET)
+          .upload(storagePath, file, {
+            upsert: true,
+            contentType: file.type,
+          });
+        if (uploadError) throw uploadError;
+        router.refresh();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Logo upload failed.");
+      } finally {
+        if (logoInputRef.current) logoInputRef.current.value = "";
+      }
+    });
+  }
+
   return (
     <li
       ref={setNodeRef}
@@ -152,6 +203,18 @@ function SortableLocationRow({ location }: { location: Location }) {
           >
             <GripVertical className="h-4 w-4" />
           </button>
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded border bg-muted/40">
+            {logoPreviewUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={logoPreviewUrl}
+                alt=""
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span className="text-[9px] text-muted-foreground">Logo</span>
+            )}
+          </div>
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
               <span className="truncate text-sm font-medium">{location.name}</span>
@@ -251,6 +314,63 @@ function SortableLocationRow({ location }: { location: Location }) {
               onChange={(e) => setNotes(e.target.value)}
             />
           </div>
+          <div className="space-y-2 rounded-md border bg-muted/20 p-3">
+            <FieldLabel htmlFor={`location-logo-${location.id}`}>Station logo</FieldLabel>
+            <p className="text-xs text-muted-foreground">
+              Shown on the station supplies kiosk. JPEG, PNG, or WebP up to 5 MB.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded border bg-background">
+                {logoPreviewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={logoPreviewUrl}
+                    alt={`${location.name} logo`}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span className="px-1 text-center text-[10px] text-muted-foreground">No logo</span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1 space-y-2">
+                <input
+                  ref={logoInputRef}
+                  id={`location-logo-${location.id}`}
+                  type="file"
+                  accept={STATION_LOGO_ACCEPT}
+                  disabled={pending}
+                  className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-primary-foreground"
+                  onChange={(event) => onLogoSelected(event.target.files?.[0] ?? null)}
+                />
+                {location.logo_file_name ? (
+                  <p className="text-xs text-muted-foreground">Current: {location.logo_file_name}</p>
+                ) : null}
+                {location.logo_storage_path ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => {
+                      setError(null);
+                      startTransition(async () => {
+                        try {
+                          await removeLocationLogo(location.id);
+                          router.refresh();
+                        } catch (err) {
+                          setError(
+                            err instanceof Error ? err.message : "Could not remove logo."
+                          );
+                        }
+                      });
+                    }}
+                  >
+                    Remove logo
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          </div>
           {error ? <FieldError>{error}</FieldError> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" disabled={pending || !name.trim()}>
@@ -292,7 +412,13 @@ function SortableLocationRow({ location }: { location: Location }) {
   );
 }
 
-export function LocationsAdmin({ locations }: { locations: Location[] }) {
+export function LocationsAdmin({
+  locations,
+  logoPreviewUrls,
+}: {
+  locations: Location[];
+  logoPreviewUrls: Record<string, string | null>;
+}) {
   const [orderedLocations, setOrderedLocations] = useState(locations);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -354,7 +480,11 @@ export function LocationsAdmin({ locations }: { locations: Location[] }) {
               >
                 <ul className="overflow-hidden rounded-md border">
                   {orderedLocations.map((location) => (
-                    <SortableLocationRow key={location.id} location={location} />
+                    <SortableLocationRow
+                      key={location.id}
+                      location={location}
+                      logoPreviewUrl={logoPreviewUrls[location.id] ?? null}
+                    />
                   ))}
                 </ul>
               </SortableContext>

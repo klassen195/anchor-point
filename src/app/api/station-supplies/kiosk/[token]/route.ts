@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   addStationSupplyKioskItem,
   loadStationSupplyKioskByToken,
+  setStationSupplyKioskItemQuantity,
 } from "@/lib/station-supplies/kiosk";
 
 export const dynamic = "force-dynamic";
@@ -32,9 +33,25 @@ export async function POST(
   const { token } = await context.params;
   try {
     const body = (await request.json()) as {
+      action?: string;
       itemId?: string;
+      lineId?: string;
       quantity?: number;
     };
+
+    const action = body.action === "setQuantity" ? "setQuantity" : "add";
+
+    if (action === "setQuantity") {
+      const payload = await setStationSupplyKioskItemQuantity({
+        token,
+        itemId: body.itemId,
+        lineId: body.lineId,
+        quantity: Number(body.quantity ?? 0),
+      });
+      return NextResponse.json(payload, {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
 
     const itemId = String(body.itemId ?? "").trim();
     if (!itemId) {
@@ -51,11 +68,14 @@ export async function POST(
       headers: { "Cache-Control": "no-store" },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to add item";
+    const message = err instanceof Error ? err.message : "Failed to update list";
     const status =
       message.includes("not found") || message.includes("inactive")
         ? 404
-        : message.includes("catalog") || message.includes("required")
+        : message.includes("catalog") ||
+            message.includes("required") ||
+            message.includes("Quantity") ||
+            message.includes("needs list")
           ? 400
           : 500;
     return NextResponse.json({ error: message }, { status });

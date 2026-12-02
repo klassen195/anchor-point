@@ -1,10 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getAuthContext } from "@/lib/auth";
 import { requireCapability } from "@/lib/capability-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isMissingAssetsTable, isMissingLocationsTable, supabaseErrorMessage } from "@/lib/supabase/errors";
-import { LOCATION_SELECT, type Location } from "@/lib/locations-types";
+import {
+  LOCATION_SELECT,
+  STATION_LOGOS_BUCKET,
+  buildStationLogoStoragePath,
+  isStationLogoMimeType,
+  type Location,
+} from "@/lib/locations-types";
 
 function throwIfMissing(error: { code?: string; message: string } | null) {
   if (isMissingLocationsTable(error)) {
@@ -185,4 +192,91 @@ export async function reorderLocations(input: { locationIds: string[] }) {
   revalidatePath("/assets/apparatus");
   revalidatePath("/assets/new");
   revalidatePath("/shift-plan", "layout");
+}
+
+export async function prepareLocationLogoUpload(input: {
+  locationId: string;
+  fileName: string;
+  mimeType: string;
+}): Promise<{ storagePath: string }> {
+  await requireCapability("manage_locations");
+  const ctx = await getAuthContext();
+  if (ctx.kind !== "authenticated") throw new Error("Not authenticated.");
+
+  if (!isStationLogoMimeType(input.mimeType)) {
+    throw new Error("Logo must be a JPEG, PNG, or WebP image.");
+  }
+
+  const locationId = input.locationId.trim();
+  if (!locationId) throw new Error("Location is required.");
+
+  const fileName = input.fileName.trim() || "logo.png";
+  const storagePath = buildStationLogoStoragePath(ctx.clientId, locationId, fileName);
+  const supabase = await createSupabaseServerClient();
+
+  const { data: existing, error: existingError } = await supabase
+    .from("locations")
+    .select("id, logo_storage_path")
+    .eq("id", locationId)
+    .maybeSingle();
+  throwIfMissing(existingError);
+  if (existingError) throw new Error(supabaseErrorMessage(existingError));
+  if (!existing) throw new Error("Location not found.");
+
+  const previousPath = (existing as { logo_storage_path: string | null }).logo_storage_path;
+  if (previousPath && previousPath !== storagePath) {
+    await supabase.storage.from(STATION_LOGOS_BUCKET).remove([previousPath]);
+  }
+
+  const { error } = await supabase
+    .from("locations")
+    .update({
+      logo_storage_path: storagePath,
+      logo_file_name: fileName,
+      logo_mime_type: input.mimeType,
+      logo_updated_at: new Date().toISOString(),
+    })
+    .eq("id", locationId);
+  throwIfMissing(error);
+  if (error) throw new Error(supabaseErrorMessage(error));
+
+  revalidatePath("/admin/locations");
+  revalidatePath("/station-supplies");
+  return { storagePath };
+}
+
+export async function removeLocationLogo(locationId: string) {
+  await requireCapability("manage_locations");
+  const id = locationId.trim();
+  if (!id) throw new Error("Location is required.");
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("locations")
+    .select("id, logo_storage_path")
+    .eq("id", id)
+    .maybeSingle();
+  throwIfMissing(error);
+  if (error) throw new Error(supabaseErrorMessage(error));
+  if (!data) throw new Error("Location not found.");
+
+  const path = (data as { logo_storage_path: string | null }).logo_storage_path;
+  if (path) {
+    await supabase.storage.from(STATION_LOGOS_BUCKET).remove([path]);
+  }
+
+  const { error: updateError } = await supabase
+    .from("locations")
+    .update({
+      logo_storage_path: null,
+      logo_file_name: null,
+      logo_mime_type: null,
+      logo_updated_at: null,
+    })
+    .eq("id", id);
+  throwIfMissing(updateError);
+  if (updateError) throw new Error(supabaseErrorMessage(updateError));
+
+  revalidatePath("/admin/locations");
+  revalidatePath("/station-supplies");
 }
