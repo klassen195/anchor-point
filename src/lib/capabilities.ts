@@ -34,6 +34,7 @@ export const APP_CAPABILITIES = [
   "edit_ems_clearance_log",
   "verify_personnel_languages",
   "edit_own_personnel",
+  "view_org_chart",
   "manage_incidents",
   "view_rope_inventory",
   "manage_rope_inventory",
@@ -223,6 +224,11 @@ export const capabilityMeta: Record<
     label: "Edit own personnel file",
     description:
       "Edit your own demographics and languages. Does not grant language verification.",
+  },
+  view_org_chart: {
+    group: "Administration",
+    label: "View org chart",
+    description: "Open the department organization chart under Personnel.",
   },
   manage_incidents: {
     group: "Assets & operations",

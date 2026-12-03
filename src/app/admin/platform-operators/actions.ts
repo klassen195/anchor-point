@@ -178,12 +178,20 @@ export async function switchViewAsPerson(profileId: string | null) {
 }
 
 export async function listViewAsPeople(): Promise<ViewAsPersonOption[]> {
-  await requirePlatformAdmin();
+  const ctx = await getAuthContext();
+  if (ctx.kind !== "authenticated" || !ctx.isPlatformAdmin) {
+    await requirePlatformAdmin();
+    return [];
+  }
+
   const supabase = await createSupabaseServerClient();
+  // Department members only (acting client). Elevated operators who belong to
+  // that department remain selectable; platform-home accounts stay out via client_id.
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, first_name, last_name, display_name, email, is_active, is_platform_operator")
-    .eq("is_platform_operator", false)
+    .select("id, first_name, last_name, display_name, email, is_active")
+    .eq("client_id", ctx.clientId)
+    .neq("id", ctx.profile.id)
     .or("is_active.is.null,is_active.eq.true")
     .order("last_name", { ascending: true, nullsFirst: false })
     .order("first_name", { ascending: true, nullsFirst: false });

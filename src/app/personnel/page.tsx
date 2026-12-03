@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { ClipboardList, Plus, Users } from "lucide-react";
+import { ClipboardList, Network, Plus, Users } from "lucide-react";
 import { getEffectiveAccessProfile, isAdmin } from "@/lib/auth";
-import { requireCapability } from "@/lib/capability-access";
+import { currentUserHasCapability, requireCapability } from "@/lib/capability-access";
 import { fetchPersonnelDirectory, viewerHasDirectReports } from "@/lib/personnel";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -18,9 +18,10 @@ export default async function PersonnelPage() {
   const admin = isAdmin(profile);
 
   const supabase = await createSupabaseServerClient();
-  const [{ rows, error }, { hasReports }] = await Promise.all([
-    fetchPersonnelDirectory(supabase),
+  const [{ rows, error }, { hasReports }, canViewOrgChart] = await Promise.all([
+    fetchPersonnelDirectory(supabase, profile.client_id),
     viewerHasDirectReports(supabase, access),
+    currentUserHasCapability("view_org_chart"),
   ]);
 
   if (isMissingTrainingLmsTables(error) || isMissingPersonnelTables(error)) {
@@ -56,6 +57,14 @@ export default async function PersonnelPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canViewOrgChart ? (
+            <Button asChild variant="outline">
+              <Link href="/personnel/org-chart">
+                <Network className="mr-2 h-4 w-4" />
+                Org chart
+              </Link>
+            </Button>
+          ) : null}
           {hasReports ? (
             <Button asChild variant="outline">
               <Link href="/personnel/supervisor">

@@ -47,11 +47,7 @@ async function loadViewAsProfile(
       const fallback = await admin.from("profiles").select("*").eq("id", viewAsProfileId).maybeSingle();
       if (fallback.error || !fallback.data) return null;
       const row = fallback.data as Profile;
-      if (
-        row.client_id !== actingClientId ||
-        row.is_platform_operator ||
-        row.is_active === false
-      ) {
+      if (row.client_id !== actingClientId || row.is_active === false) {
         return null;
       }
       return {
@@ -66,11 +62,7 @@ async function loadViewAsProfile(
     ...(data as Profile),
     ...parseProfilePermissionLevels(data as Parameters<typeof parseProfilePermissionLevels>[0]),
   };
-  if (
-    parsed.client_id !== actingClientId ||
-    parsed.is_platform_operator ||
-    parsed.is_active === false
-  ) {
+  if (parsed.client_id !== actingClientId || parsed.is_active === false) {
     return null;
   }
   return parsed;

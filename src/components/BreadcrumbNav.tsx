@@ -108,6 +108,8 @@ export function BreadcrumbNav() {
       breadcrumbs.push({ label: "Invite" });
     } else if (paths[1] === "supervisor") {
       breadcrumbs.push({ label: "Supervisor dashboard" });
+    } else if (paths[1] === "org-chart") {
+      breadcrumbs.push({ label: "Org chart" });
     } else if (paths[1]) {
       breadcrumbs.push({
         label: "Detail",

@@ -364,10 +364,16 @@ async function finalizePersonnelProfiles(supabase: SupabaseClient, rows: Personn
   return attachEmsClearedLevels(supabase, withLocations);
 }
 
-export async function fetchPersonnelDirectory(supabase: SupabaseClient) {
+export async function fetchPersonnelDirectory(
+  supabase: SupabaseClient,
+  /** Acting/home department — required so platform operators' own home profile
+   *  is not mixed into another department's roster via RLS self-visibility. */
+  clientId: string
+) {
   const { data, error } = await supabase
     .from("profiles")
     .select(PERSONNEL_DIRECTORY_SELECT)
+    .eq("client_id", clientId)
     .order("last_name", { ascending: true, nullsFirst: false })
     .order("first_name", { ascending: true, nullsFirst: false });
 
@@ -375,6 +381,7 @@ export async function fetchPersonnelDirectory(supabase: SupabaseClient) {
     const fallback = await supabase
       .from("profiles")
       .select(PERSONNEL_DIRECTORY_COLUMNS)
+      .eq("client_id", clientId)
       .order("last_name", { ascending: true, nullsFirst: false })
       .order("first_name", { ascending: true, nullsFirst: false });
     if (fallback.error) return { rows: [] as PersonnelProfile[], error };

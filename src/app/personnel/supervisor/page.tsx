@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, ClipboardList } from "lucide-react";
-import { requireUserProfile } from "@/lib/auth";
+import { getEffectiveAccessProfile } from "@/lib/auth";
 import { currentUserHasCapability } from "@/lib/capability-access";
 import { listTrainingAttendanceRequestsWaitingOnMe } from "@/app/document-training/requests/actions";
 import { fetchSupervisorCrew } from "@/lib/personnel";
@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/Button";
 import type { TrainingAttendanceRequestListItem } from "@/lib/upcoming-training-types";
 
 export default async function SupervisorDashboardPage() {
-  const viewer = await requireUserProfile();
+  // Use view-as person when active so crew matches what that supervisor sees.
+  const viewer = await getEffectiveAccessProfile();
   const supabase = await createSupabaseServerClient();
   const { rows, taskbooksByProfile, qualificationsByProfile, error } = await fetchSupervisorCrew(
     supabase,

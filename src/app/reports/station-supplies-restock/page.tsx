@@ -19,9 +19,12 @@ export default async function StationSuppliesRestockReportPage() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
-      <div className="mb-4">
+      <div className="mb-4 flex flex-wrap gap-2">
         <Button variant="outline" size="sm" asChild>
           <Link href="/reports">All reports</Link>
+        </Button>
+        <Button variant="outline" size="sm" asChild>
+          <Link href="/station-supplies">Station Supplies</Link>
         </Button>
       </div>
       <ReportShell

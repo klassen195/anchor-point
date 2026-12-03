@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { PostgrestError } from "@supabase/supabase-js";
+import { getEffectiveAccessProfile } from "@/lib/auth";
 import { assertCapability, requireCapability } from "@/lib/capability-access";
 import { isAdmin } from "@/lib/permissions";
 import {
@@ -208,7 +209,9 @@ export async function listMyTrainingAttendanceRequests(): Promise<
 export async function listTrainingAttendanceRequestsWaitingOnMe(): Promise<
   TrainingAttendanceRequestListItem[]
 > {
-  const profile = await requireCapability("document_training");
+  await requireCapability("document_training");
+  // Match supervisor inbox to the view-as person when platform view-as is active.
+  const profile = await getEffectiveAccessProfile();
   const supabase = await createSupabaseServerClient();
   const { data: opsMembership, error: opsError } = await supabase
     .from("upcoming_training_ops_members")
