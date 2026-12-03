@@ -8,6 +8,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isMissingStationSuppliesTables, supabaseErrorMessage } from "@/lib/supabase/errors";
 import {
   createDeviceToken,
+  createSupplyItemBarcode,
   decryptDeviceToken,
   encryptDeviceToken,
   hashDeviceToken,
@@ -60,33 +61,48 @@ function revalidateStationSupplies() {
 
 export async function createStationSupplyItem(input: {
   name: string;
-  barcode: string;
+  barcode?: string;
   unit?: string;
   notes?: string;
 }): Promise<StationSupplyItem> {
   await requireClientId();
   const name = emptyToNull(input.name);
-  const barcode = emptyToNull(input.barcode);
+  const providedBarcode = emptyToNull(input.barcode);
   if (!name) throw new Error("Name is required.");
-  if (!barcode) throw new Error("Barcode is required.");
 
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("station_supply_items")
-    .insert({
-      name,
-      barcode,
-      unit: input.unit?.trim() ?? "",
-      notes: input.notes?.trim() ?? "",
-      is_active: true,
-    })
-    .select(STATION_SUPPLY_ITEM_SELECT)
-    .single();
+  const maxAttempts = providedBarcode ? 1 : 6;
 
-  throwIfMissing(error);
-  if (error) throw new Error(supabaseErrorMessage(error));
-  revalidateStationSupplies();
-  return data as StationSupplyItem;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const barcode = providedBarcode ?? createSupplyItemBarcode();
+    const { data, error } = await supabase
+      .from("station_supply_items")
+      .insert({
+        name,
+        barcode,
+        unit: input.unit?.trim() ?? "",
+        notes: input.notes?.trim() ?? "",
+        is_active: true,
+      })
+      .select(STATION_SUPPLY_ITEM_SELECT)
+      .single();
+
+    throwIfMissing(error);
+    if (!error && data) {
+      revalidateStationSupplies();
+      return data as StationSupplyItem;
+    }
+
+    // Retry only on unique barcode collisions when we auto-generated the code.
+    if (!providedBarcode && error?.code === "23505") continue;
+
+    if (error?.code === "23505") {
+      throw new Error("That barcode is already in the catalog.");
+    }
+    if (error) throw new Error(supabaseErrorMessage(error));
+  }
+
+  throw new Error("Could not allocate a unique barcode. Try again.");
 }
 
 export async function updateStationSupplyItem(

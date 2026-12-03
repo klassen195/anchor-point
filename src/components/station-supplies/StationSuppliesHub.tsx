@@ -22,6 +22,7 @@ import type {
   StationSupplyItem,
   StationSupplyStationNeeds,
 } from "@/lib/station-supplies-types";
+import { SupplyBarcode } from "@/components/station-supplies/SupplyBarcode";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -75,22 +76,29 @@ export function StationSuppliesHub({ items, devices, locations, stationNeeds }: 
       {message ? <FieldSuccess>{message}</FieldSuccess> : null}
       {error ? <FieldError>{error}</FieldError> : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Station needs lists</CardTitle>
-          <CardDescription>
-            Running lists from station tablets. Clear a station’s list after restock has been
-            delivered.{" "}
-            <Link href="/reports/station-supplies-restock" className="underline underline-offset-2">
-              Open restock report
-            </Link>
-          </CardDescription>
+      <Card className="border-sky-500/45 bg-sky-500/10 shadow-sm shadow-sky-500/10">
+        <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
+          <div className="space-y-1.5">
+            <CardTitle className="text-sky-100">Station needs lists</CardTitle>
+            <CardDescription className="text-sky-200/75">
+              Running lists from station tablets. Clear a station’s list after restock has been
+              delivered.
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            asChild
+            className="shrink-0 border-0 bg-sky-400 text-sky-950 hover:bg-sky-300"
+          >
+            <Link href="/reports/station-supplies-restock">Restock Report</Link>
+          </Button>
         </CardHeader>
         <CardContent>
           {stationNeeds.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No open station needs.</p>
+            <p className="text-sm text-sky-200/60">No open station needs.</p>
           ) : (
-            <ul className="divide-y rounded-lg border">
+            <ul className="divide-y divide-sky-500/20 overflow-hidden rounded-lg border border-sky-500/30 bg-card/80">
               {stationNeeds.map((station) => (
                 <li key={station.location_id} className="space-y-3 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -138,8 +146,8 @@ export function StationSuppliesHub({ items, devices, locations, stationNeeds }: 
         <CardHeader>
           <CardTitle>Supply catalog</CardTitle>
           <CardDescription>
-            Register barcodes for consumables stations can request. USB/Bluetooth scanners type the
-            barcode into the kiosk field.
+            Add consumables stations can request. A barcode is generated automatically — or scan an
+            existing UPC if the package already has one.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -147,7 +155,7 @@ export function StationSuppliesHub({ items, devices, locations, stationNeeds }: 
             <div>
               <h3 className="text-sm font-semibold">Add item</h3>
               <p className="text-xs text-muted-foreground">
-                Scan or type a barcode, then save it to the catalog.
+                Leave barcode blank to auto-generate a scannable Code 128 label.
               </p>
             </div>
             <form
@@ -182,11 +190,11 @@ export function StationSuppliesHub({ items, devices, locations, stationNeeds }: 
                 <Input
                   id="item-barcode"
                   name="barcode"
-                  required
                   disabled={pending}
-                  placeholder="Scan or type UPC"
+                  placeholder="Auto-generated if blank"
                   className="font-mono"
                 />
+                <FieldHint>Optional — scan a manufacturer UPC, or leave blank.</FieldHint>
               </div>
               <div className="space-y-2">
                 <FieldLabel htmlFor="item-unit">Unit</FieldLabel>
@@ -419,12 +427,13 @@ function ItemRow({
               </Badge>
             ) : null}
           </div>
-          <div className="truncate font-mono text-xs text-muted-foreground">
-            {item.barcode}
+          <div className="truncate text-xs text-muted-foreground">
+            <span className="font-mono">{item.barcode}</span>
             {item.unit ? ` · ${item.unit}` : null}
             {item.notes ? ` · ${item.notes}` : null}
           </div>
         </div>
+        <SupplyBarcode value={item.barcode} className="hidden h-12 w-36 shrink-0 sm:block" height={28} />
         <div className="flex shrink-0 gap-1">
           <Button type="button" size="sm" variant="outline" disabled={pending} onClick={startEdit}>
             Edit
@@ -464,6 +473,7 @@ function ItemRow({
           <option value="no">Inactive</option>
         </Select>
       </div>
+      <SupplyBarcode value={barcode} className="h-14 w-full max-w-xs" height={36} />
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"

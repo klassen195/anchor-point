@@ -51,6 +51,18 @@ export function normalizeDeviceToken(token: string): string {
   return mapped.replace(/[^0-9A-HJKMNP-TV-Z]/g, "");
 }
 
+/**
+ * Internal catalog barcode for items without a manufacturer UPC.
+ * 12 digits, prefix `20` (in-store / internal numbering) so USB scanners accept it as Code 128 / UPC-like.
+ */
+export function createSupplyItemBarcode(): string {
+  const bytes = randomBytes(6);
+  let value = BigInt(0);
+  for (const byte of bytes) value = (value << BigInt(8)) | BigInt(byte);
+  const digits = (value % BigInt(10_000_000_000)).toString().padStart(10, "0");
+  return `20${digits}`;
+}
+
 /** 12 Crockford chars (~60 bits), grouped as XXXX-XXXX-XXXX for hand entry. */
 export function createDeviceToken(): string {
   const bytes = randomBytes(8); // 64 bits → 13 chars; take 12 for tidy groups
