@@ -54,14 +54,15 @@ export function normalizeDeviceToken(token: string): string {
 /** 12 Crockford chars (~60 bits), grouped as XXXX-XXXX-XXXX for hand entry. */
 export function createDeviceToken(): string {
   const bytes = randomBytes(8); // 64 bits → 13 chars; take 12 for tidy groups
-  let value = 0n;
-  for (const byte of bytes) value = (value << 8n) | BigInt(byte);
+  // Use BigInt() (not `n` literals) so typecheck works with tsconfig target ES2017.
+  let value = BigInt(0);
+  for (const byte of bytes) value = (value << BigInt(8)) | BigInt(byte);
   // Use top 60 bits (12 × 5)
-  value >>= 4n;
+  value >>= BigInt(4);
   let out = "";
   for (let i = 0; i < 12; i++) {
-    out = CROCKFORD[Number(value & 31n)] + out;
-    value >>= 5n;
+    out = CROCKFORD[Number(value & BigInt(31))] + out;
+    value >>= BigInt(5);
   }
   return `${out.slice(0, 4)}-${out.slice(4, 8)}-${out.slice(8, 12)}`;
 }

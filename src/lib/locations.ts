@@ -35,6 +35,10 @@ export async function listLocations(
         is_active: true,
         include_in_shift_plan: true,
         notes: "",
+        logo_storage_path: null,
+        logo_file_name: null,
+        logo_mime_type: null,
+        logo_updated_at: null,
       })),
       error: null,
     };
