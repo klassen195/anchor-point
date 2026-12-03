@@ -258,8 +258,9 @@ export function StationSuppliesHub({ items, devices, locations, stationNeeds }: 
         <CardHeader>
           <CardTitle>Station tablets</CardTitle>
           <CardDescription>
-            Each tablet gets a unique kiosk URL bound to a station. Open that URL on the tablet —
-            no personal login. Use Show URL to re-copy a bookmark; rotate only if a URL leaks.
+            Each tablet gets a secret kiosk URL bound to a station — treat it like a password (anyone
+            with the link can change that station&apos;s needs list). Open it only on the station
+            tablet; use Show URL to re-copy a bookmark; rotate immediately if a URL leaks.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

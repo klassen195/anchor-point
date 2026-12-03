@@ -3,14 +3,33 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypt
 /** Crockford Base32 — no I/L/O/U to reduce hand-entry mistakes. */
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-function encryptionKey(): Buffer {
-  const material = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
-  if (!material) {
+function sha256Key(material: string): Buffer {
+  return createHash("sha256").update(material).digest();
+}
+
+/**
+ * Prefer a dedicated secret so rotating the Supabase service role does not
+ * break Show URL. Fall back to the service role for local/dev and migration.
+ */
+function encryptionKeys(): Buffer[] {
+  const preferred = process.env.STATION_SUPPLY_TOKEN_SECRET?.trim() || "";
+  const fallback = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
+  const keys: Buffer[] = [];
+  const seen = new Set<string>();
+  for (const material of [preferred, fallback]) {
+    if (!material) continue;
+    const key = sha256Key(material);
+    const id = key.toString("hex");
+    if (seen.has(id)) continue;
+    seen.add(id);
+    keys.push(key);
+  }
+  if (keys.length === 0) {
     throw new Error(
-      "Set SUPABASE_SERVICE_ROLE_KEY to encrypt station supply tablet tokens."
+      "Set STATION_SUPPLY_TOKEN_SECRET (or SUPABASE_SERVICE_ROLE_KEY) to encrypt station supply tablet tokens."
     );
   }
-  return createHash("sha256").update(material).digest();
+  return keys;
 }
 
 export function hashDeviceToken(token: string): string {
@@ -49,8 +68,9 @@ export function createDeviceToken(): string {
 
 /** Encrypt a kiosk device token for recoverable admin reveal. Returns `v1:<iv>:<tag>:<ciphertext>`. */
 export function encryptDeviceToken(plain: string): string {
+  const key = encryptionKeys()[0]!;
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", encryptionKey(), iv);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
   const encrypted = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
   return `v1:${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
@@ -61,12 +81,23 @@ export function decryptDeviceToken(payload: string): string {
   if (version !== "v1" || !ivHex || !tagHex || !dataHex) {
     throw new Error("Stored tablet token is invalid. Rotate the URL once to re-enable Show URL.");
   }
-  const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(ivHex, "hex"));
-  decipher.setAuthTag(Buffer.from(tagHex, "hex"));
-  return Buffer.concat([
-    decipher.update(Buffer.from(dataHex, "hex")),
-    decipher.final(),
-  ]).toString("utf8");
+  const iv = Buffer.from(ivHex, "hex");
+  const tag = Buffer.from(tagHex, "hex");
+  const data = Buffer.from(dataHex, "hex");
+  let lastError: unknown;
+  for (const key of encryptionKeys()) {
+    try {
+      const decipher = createDecipheriv("aes-256-gcm", key, iv);
+      decipher.setAuthTag(tag);
+      return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  if (lastError instanceof Error) {
+    throw new Error("Stored tablet token is invalid. Rotate the URL once to re-enable Show URL.");
+  }
+  throw new Error("Stored tablet token is invalid. Rotate the URL once to re-enable Show URL.");
 }
 
 export function stationSupplyKioskPath(token: string): string {

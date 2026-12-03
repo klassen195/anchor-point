@@ -92,6 +92,9 @@ export function StationSuppliesKiosk({ token, initial }: Props) {
       error?: string;
     };
     if (!res.ok) {
+      if (res.status === 429) {
+        throw new Error(payloadBody.error || "Too many requests. Try again shortly.");
+      }
       throw new Error(payloadBody.error || "Failed to update list.");
     }
     return payloadBody;
