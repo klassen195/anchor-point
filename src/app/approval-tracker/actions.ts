@@ -41,7 +41,6 @@ import {
   type ApprovalSubmissionKind,
 } from "@/lib/approval-tracker-types";
 import { comparePersonnelByName } from "@/lib/personnel-types";
-import { excludePlatformOperatorsFromRoster } from "@/lib/department-roster";
 import {
   isMissingApprovalTrackerTables,
   supabaseErrorMessage,

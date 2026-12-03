@@ -53,8 +53,8 @@ export function PlatformOperatorsAdminUi({ operators }: { operators: PlatformOpe
           <CardTitle>Grant access</CardTitle>
           <CardDescription>
             The person must already have an account. They can enter platform mode from the avatar
-            menu to administer any department (and are hidden from personnel lists while elevated).
-            They need to refresh or sign in again after being granted access.
+            menu to administer any department. They need to refresh or sign in again after being
+            granted access.
           </CardDescription>
         </CardHeader>
         <CardContent>

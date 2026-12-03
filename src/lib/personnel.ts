@@ -37,7 +37,6 @@ import {
 } from "@/lib/personnel-types";
 import { isMissingTrainingSessionsTable } from "@/lib/supabase/errors";
 import { attachProfilePermissionLevels, parseProfilePermissionLevels } from "@/lib/permission-levels";
-import { excludePlatformOperatorsFromRoster } from "@/lib/department-roster";
 
 type SupervisorViewer = {
   id: string;
@@ -56,18 +55,18 @@ function mergeProfilesById(lists: PersonnelProfile[][]) {
 }
 
 async function fetchAssignedReports(supabase: SupabaseClient, supervisorId: string) {
-  const { data, error } = await excludePlatformOperatorsFromRoster(
-    supabase.from("profiles").select(PERSONNEL_PROFILE_SELECT)
-  )
+  const { data, error } = await supabase
+    .from("profiles")
+    .select(PERSONNEL_PROFILE_SELECT)
     .eq("supervisor_id", supervisorId)
     .eq("is_active", true)
     .order("last_name", { ascending: true, nullsFirst: false })
     .order("first_name", { ascending: true, nullsFirst: false });
 
   if (error) {
-    const fallback = await excludePlatformOperatorsFromRoster(
-      supabase.from("profiles").select(PROFILE_ORG_COLUMNS)
-    )
+    const fallback = await supabase
+      .from("profiles")
+      .select(PROFILE_ORG_COLUMNS)
       .eq("supervisor_id", supervisorId)
       .eq("is_active", true)
       .order("last_name", { ascending: true, nullsFirst: false })
@@ -101,9 +100,9 @@ async function fetchShiftReports(
     return { rows: [] as PersonnelProfile[], error: null as PostgrestError | null };
   }
 
-  const { data, error } = await excludePlatformOperatorsFromRoster(
-    supabase.from("profiles").select(PERSONNEL_PROFILE_SELECT)
-  )
+  const { data, error } = await supabase
+    .from("profiles")
+    .select(PERSONNEL_PROFILE_SELECT)
     .eq("shift", viewer.shift)
     .eq("is_active", true)
     .neq("id", viewer.id)
@@ -111,9 +110,9 @@ async function fetchShiftReports(
     .order("first_name", { ascending: true, nullsFirst: false });
 
   if (error) {
-    const fallback = await excludePlatformOperatorsFromRoster(
-      supabase.from("profiles").select(PROFILE_ORG_COLUMNS)
-    )
+    const fallback = await supabase
+      .from("profiles")
+      .select(PROFILE_ORG_COLUMNS)
       .eq("shift", viewer.shift)
       .eq("is_active", true)
       .neq("id", viewer.id)
@@ -366,16 +365,16 @@ async function finalizePersonnelProfiles(supabase: SupabaseClient, rows: Personn
 }
 
 export async function fetchPersonnelDirectory(supabase: SupabaseClient) {
-  const { data, error } = await excludePlatformOperatorsFromRoster(
-    supabase.from("profiles").select(PERSONNEL_DIRECTORY_SELECT)
-  )
+  const { data, error } = await supabase
+    .from("profiles")
+    .select(PERSONNEL_DIRECTORY_SELECT)
     .order("last_name", { ascending: true, nullsFirst: false })
     .order("first_name", { ascending: true, nullsFirst: false });
 
   if (error) {
-    const fallback = await excludePlatformOperatorsFromRoster(
-      supabase.from("profiles").select(PERSONNEL_DIRECTORY_COLUMNS)
-    )
+    const fallback = await supabase
+      .from("profiles")
+      .select(PERSONNEL_DIRECTORY_COLUMNS)
       .order("last_name", { ascending: true, nullsFirst: false })
       .order("first_name", { ascending: true, nullsFirst: false });
     if (fallback.error) return { rows: [] as PersonnelProfile[], error };
@@ -790,11 +789,11 @@ export async function fetchPendingTaskbookApprovals(
   viewer: SupervisorViewer
 ) {
   const [assigned, shift] = await Promise.all([
-    excludePlatformOperatorsFromRoster(
-      supabase.from("profiles").select("id")
-    ).eq("supervisor_id", viewer.id),
+    supabase.from("profiles").select("id").eq("supervisor_id", viewer.id),
     isBattalionChiefRank(viewer.rank) && viewer.shift
-      ? excludePlatformOperatorsFromRoster(supabase.from("profiles").select("id"))
+      ? supabase
+          .from("profiles")
+          .select("id")
           .eq("shift", viewer.shift)
           .eq("is_active", true)
           .neq("id", viewer.id)

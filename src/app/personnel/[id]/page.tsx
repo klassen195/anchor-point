@@ -388,25 +388,29 @@ export default async function PersonnelDetailPage({
         </Card>
       ),
     },
-    {
-      id: "taskbooks",
-      label: "Taskbooks",
-      content: (
-        <PersonnelTaskbooksPanel
-          profileId={id}
-          taskbooks={taskbooks}
-          catalog={taskbookCatalog}
-          prerequisiteChecks={prerequisiteChecks}
-          pendingApprovals={isSelf ? pendingApprovals : []}
-          canRequest={isSelf}
-          canCheckPrerequisites={isSelf}
-          canDecide={canManage || isSupervisorOfPerson}
-          canIssue={canManage}
-          hasSupervisor={hasSupervisor}
-          pdipEnabled={viewerCaps.access_pdip}
-        />
-      ),
-    },
+    ...(profile.rank
+      ? [
+          {
+            id: "taskbooks" as const,
+            label: "Taskbooks",
+            content: (
+              <PersonnelTaskbooksPanel
+                profileId={id}
+                taskbooks={taskbooks}
+                catalog={taskbookCatalog}
+                prerequisiteChecks={prerequisiteChecks}
+                pendingApprovals={isSelf ? pendingApprovals : []}
+                canRequest={isSelf}
+                canCheckPrerequisites={isSelf}
+                canDecide={canManage || isSupervisorOfPerson}
+                canIssue={canManage}
+                hasSupervisor={hasSupervisor}
+                pdipEnabled={viewerCaps.access_pdip}
+              />
+            ),
+          },
+        ]
+      : []),
     {
       id: "recognitions",
       label: "Recognitions",

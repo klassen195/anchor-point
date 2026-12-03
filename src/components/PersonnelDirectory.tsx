@@ -35,7 +35,7 @@ const COLUMN_DEFS: {
   alwaysVisible?: boolean;
 }[] = [
   { id: "name", label: "Name", defaultVisible: true, alwaysVisible: true },
-  { id: "rank", label: "Rank", defaultVisible: true },
+  { id: "rank", label: "Rank/Title", defaultVisible: true },
   { id: "shift", label: "Shift", defaultVisible: true },
   { id: "station", label: "Station", defaultVisible: true },
   { id: "emsLevel", label: "EMS level", defaultVisible: false },

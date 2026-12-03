@@ -26,7 +26,6 @@ import { listQualifications } from "@/lib/qualifications";
 import { listTaskbookTypes } from "@/lib/taskbooks";
 import { listPermissionLevels } from "@/lib/permission-levels";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { excludePlatformOperatorsFromRoster } from "@/lib/department-roster";
 import {
   isMissingEmsLevelsTable,
   isMissingPersonnelTables,
@@ -94,19 +93,17 @@ export default async function PersonnelEditPage({
       .eq("is_active", true)
       .order("sort_order")
       .order("name"),
-    excludePlatformOperatorsFromRoster(
-      supabase
-        .from("profiles")
-        .select(
-          "id, display_name, first_name, last_name, email, rank, swing_up, rank_promoted_on, is_admin, is_active, invited_at, created_at, employee_number, job_title, department, phone, hire_date, shift, primary_location_id, supervisor_id"
-        )
-        .or(
-          profile.supervisor_id
-            ? `is_active.eq.true,id.eq.${profile.supervisor_id}`
-            : "is_active.eq.true"
-        )
-        .order("display_name", { ascending: true, nullsFirst: false })
-    ),
+    supabase
+      .from("profiles")
+      .select(
+        "id, display_name, first_name, last_name, email, rank, swing_up, rank_promoted_on, is_admin, is_active, invited_at, created_at, employee_number, job_title, department, phone, hire_date, shift, primary_location_id, supervisor_id"
+      )
+      .or(
+        profile.supervisor_id
+          ? `is_active.eq.true,id.eq.${profile.supervisor_id}`
+          : "is_active.eq.true"
+      )
+      .order("display_name", { ascending: true, nullsFirst: false }),
     fetchPersonnelCertifications(supabase, id, { withPreviewUrls: true }),
     fetchPersonnelCertificationSections(supabase, id),
     fetchPersonnelEmsLicenses(supabase, id),

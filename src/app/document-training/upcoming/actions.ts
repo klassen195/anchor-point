@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/auth";
 import { assertCapability, requireCapability } from "@/lib/capability-access";
-import { excludePlatformOperatorsFromRoster } from "@/lib/department-roster";
 import { comparePersonnelByName } from "@/lib/personnel-types";
 import {
   isMissingUpcomingTrainingTables,
@@ -490,16 +489,14 @@ export async function replaceUpcomingTrainingOpsMembers(input: { profileIds: str
 export async function listAdminUpcomingTrainingProfiles() {
   await requireAdmin();
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await excludePlatformOperatorsFromRoster(
-    supabase
-      .from("profiles")
-      .select(
-        "id, display_name, first_name, last_name, email, shift, primary_location_id, primary_location:locations!primary_location_id(id, name)"
-      )
-      .eq("is_active", true)
-      .order("last_name", { ascending: true, nullsFirst: false })
-      .order("first_name", { ascending: true, nullsFirst: false })
-  );
+  const { data, error } = await supabase
+    .from("profiles")
+    .select(
+      "id, display_name, first_name, last_name, email, shift, primary_location_id, primary_location:locations!primary_location_id(id, name)"
+    )
+    .eq("is_active", true)
+    .order("last_name", { ascending: true, nullsFirst: false })
+    .order("first_name", { ascending: true, nullsFirst: false });
   throwIfDbError(error);
   return [...(data ?? [])].sort(comparePersonnelByName);
 }

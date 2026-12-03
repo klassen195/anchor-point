@@ -749,24 +749,28 @@ export function PersonnelEditForm({
         </Card>
       ),
     },
-    {
-      id: "taskbooks",
-      label: "Taskbooks",
-      content: (
-        <PersonnelTaskbooksPanel
-          profileId={person.id}
-          taskbooks={taskbooks}
-          catalog={taskbookCatalog}
-          prerequisiteChecks={prerequisiteChecks}
-          canRequest={false}
-          canCheckPrerequisites={viewerId === person.id}
-          canDecide
-          canIssue
-          hasSupervisor={Boolean(person.supervisor_id)}
-          pdipEnabled={pdipEnabled}
-        />
-      ),
-    },
+    ...(rank
+      ? [
+          {
+            id: "taskbooks" as const,
+            label: "Taskbooks",
+            content: (
+              <PersonnelTaskbooksPanel
+                profileId={person.id}
+                taskbooks={taskbooks}
+                catalog={taskbookCatalog}
+                prerequisiteChecks={prerequisiteChecks}
+                canRequest={false}
+                canCheckPrerequisites={viewerId === person.id}
+                canDecide
+                canIssue
+                hasSupervisor={Boolean(person.supervisor_id)}
+                pdipEnabled={pdipEnabled}
+              />
+            ),
+          },
+        ]
+      : []),
     {
       id: "recognitions",
       label: "Recognitions",
