@@ -160,6 +160,7 @@ export function PersonnelEditForm({
   });
   const [primaryLocationId, setPrimaryLocationId] = useState(person.primary_location_id ?? "");
   const [supervisorId, setSupervisorId] = useState(person.supervisor_id ?? "");
+  const [mentorId, setMentorId] = useState(person.mentor_id ?? "");
   const [permissionLevelIds, setPermissionLevelIds] = useState(() =>
     profilePermissionLevelIds(person)
   );
@@ -213,6 +214,7 @@ export function PersonnelEditForm({
           kidsBirthdays: serializeFamilyKids(kids),
           primaryLocationId: primaryLocationId || null,
           supervisorId: supervisorId || null,
+          mentorId: mentorId || null,
           permissionLevelIds,
           isAdmin,
           section: typeof window !== "undefined" ? window.location.hash.replace(/^#/, "") : null,
@@ -686,6 +688,27 @@ export function PersonnelEditForm({
                 <p className="text-xs text-muted-foreground">
                   Captains are assigned here. Battalion Chiefs automatically supervise everyone on
                   their shift.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <FieldLabel htmlFor="mentor">Mentor</FieldLabel>
+                <Select
+                  id="mentor"
+                  value={mentorId}
+                  onChange={(e) => setMentorId(e.target.value)}
+                >
+                  <option value="">Not set</option>
+                  {supervisors
+                    .filter((s) => s.id !== person.id)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {personnelDisplayName(s)}
+                      </option>
+                    ))}
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Mentors can view Programs progress and use the supervisor dashboard for this
+                  person.
                 </p>
               </div>
             </div>

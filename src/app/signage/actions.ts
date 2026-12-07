@@ -122,12 +122,25 @@ export async function testSignageConnection() {
   if (error) throw new Error(supabaseErrorMessage(error));
   if (!data) throw new Error("Save Microsoft Graph credentials first.");
 
+  const { data: roomRow, error: roomError } = await supabase
+    .from("signage_rooms")
+    .select("outlook_upn")
+    .eq("is_active", true)
+    .order("sort_order", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  throwIfMissing(roomError);
+  if (roomError) throw new Error(supabaseErrorMessage(roomError));
+
   const row = data as SignageIntegration;
-  await testGraphConnection({
-    tenantId: row.tenant_id,
-    clientId: row.app_client_id,
-    clientSecret: decryptSecret(row.client_secret_encrypted),
-  });
+  return testGraphConnection(
+    {
+      tenantId: row.tenant_id,
+      clientId: row.app_client_id,
+      clientSecret: decryptSecret(row.client_secret_encrypted),
+    },
+    roomRow?.outlook_upn ?? null
+  );
 }
 
 export async function runSignageSyncNow() {

@@ -46,7 +46,7 @@ function DescriptionField({
       <Textarea
         id={id}
         rows={2}
-        placeholder="Shown under the title on the course page"
+        placeholder="Shown under the title on the module page"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -115,7 +115,9 @@ export function ModuleResourcesEditor({
                   <div className="flex flex-wrap gap-2">
                     {resource.resource_type === "quiz" && isAdmin ? (
                       <Button size="sm" variant="outline" asChild>
-                        <Link href={`/admin/quizzes/${resource.id}/edit`}>Configure quiz</Link>
+                        <Link href={`/admin/quizzes/${resource.id}/edit?programId=${programId}`}>
+                          Configure quiz
+                        </Link>
                       </Button>
                     ) : null}
                     <Button
@@ -369,7 +371,7 @@ export function ModuleResourcesEditor({
           <FieldLabel htmlFor={`quiz-title-${moduleId}`}>Quiz title</FieldLabel>
           <Input
             id={`quiz-title-${moduleId}`}
-            placeholder="e.g. Course knowledge check"
+            placeholder="e.g. Module knowledge check"
             value={quizTitle}
             onChange={(e) => setQuizTitle(e.target.value)}
           />
@@ -413,7 +415,7 @@ export function ModuleResourcesEditor({
       <div className="space-y-4 border-t border-border pt-4">
         <h4 className="text-sm font-medium text-foreground">Checklists</h4>
         <p className="text-xs text-muted-foreground">
-          Checklists appear on the course page below resources. Learners can check items off directly there.
+          Checklists appear on the module page below resources. Learners can check items off directly there.
         </p>
 
         {checklistResources.length ? (

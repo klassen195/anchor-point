@@ -3,6 +3,7 @@ import type {
   QuestionBankItemWithOptions,
   QuizAttempt,
   QuizQuestionForAttempt,
+  QuizReviewItem,
   QuizSettings,
 } from "@/lib/training-lms-types";
 
@@ -136,7 +137,7 @@ export async function loadQuizSettingsSummary(
 ) {
   const { data: settings } = await supabase
     .from("quiz_settings")
-    .select("questions_per_attempt, pass_percent")
+    .select("questions_per_attempt, pass_percent, allow_review_after_grade")
     .eq("resource_id", resourceId)
     .maybeSingle();
 
@@ -148,6 +149,71 @@ export async function loadQuizSettingsSummary(
   return {
     questionsPerAttempt: settings?.questions_per_attempt ?? 5,
     passPercent: settings?.pass_percent ?? 80,
+    allowReviewAfterGrade: settings?.allow_review_after_grade ?? false,
     poolSize: count ?? 0,
   };
+}
+
+export async function loadQuizAttemptReview(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  attemptId: string
+): Promise<QuizReviewItem[]> {
+  const { data: attemptQuestions } = await supabase
+    .from("quiz_attempt_questions")
+    .select("question_id, sort_order")
+    .eq("attempt_id", attemptId)
+    .order("sort_order");
+
+  if (!attemptQuestions?.length) return [];
+
+  const questionIds = attemptQuestions.map((row) => row.question_id);
+
+  const [{ data: questions }, { data: options }, { data: answers }] = await Promise.all([
+    supabase.from("question_bank_items").select("id, prompt, explanation").in("id", questionIds),
+    supabase
+      .from("question_bank_options")
+      .select("id, question_id, option_text, is_correct, sort_order")
+      .in("question_id", questionIds)
+      .order("sort_order"),
+    supabase
+      .from("quiz_attempt_answers")
+      .select("question_id, selected_option_id, is_correct")
+      .eq("attempt_id", attemptId),
+  ]);
+
+  const questionMap = new Map(
+    (questions ?? []).map((q) => [q.id, { prompt: q.prompt, explanation: q.explanation }])
+  );
+  const answerMap = new Map(
+    (answers ?? []).map((a) => [
+      a.question_id,
+      { selected_option_id: a.selected_option_id, is_correct: a.is_correct },
+    ])
+  );
+  const optionsByQuestion = new Map<string, QuizReviewItem["options"]>();
+  for (const option of options ?? []) {
+    const list = optionsByQuestion.get(option.question_id) ?? [];
+    list.push({
+      id: option.id,
+      option_text: option.option_text,
+      is_correct: option.is_correct,
+    });
+    optionsByQuestion.set(option.question_id, list);
+  }
+
+  return attemptQuestions
+    .map((row) => {
+      const question = questionMap.get(row.question_id);
+      if (!question) return null;
+      const answer = answerMap.get(row.question_id);
+      return {
+        id: row.question_id,
+        prompt: question.prompt,
+        explanation: question.explanation,
+        selected_option_id: answer?.selected_option_id ?? null,
+        is_correct: answer?.is_correct ?? false,
+        options: optionsByQuestion.get(row.question_id) ?? [],
+      } satisfies QuizReviewItem;
+    })
+    .filter((item): item is QuizReviewItem => item !== null);
 }

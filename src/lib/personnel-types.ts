@@ -48,6 +48,7 @@ type SupervisorViewer = {
 type SupervisorTarget = {
   id: string;
   supervisor_id?: string | null;
+  mentor_id?: string | null;
   shift?: PersonnelShift | null;
 };
 
@@ -62,6 +63,22 @@ export function isShiftBattalionChiefOf(viewer: SupervisorViewer, target: Superv
 /** Assigned captain supervisor OR shift Battalion Chief. */
 export function isPersonnelSupervisorOf(viewer: SupervisorViewer, target: SupervisorTarget) {
   return target.supervisor_id === viewer.id || isShiftBattalionChiefOf(viewer, target);
+}
+
+/** Assigned mentor (Programs progress + supervisor dashboard for mentees). */
+export function isPersonnelMentorOf(
+  viewer: Pick<SupervisorViewer, "id">,
+  target: Pick<SupervisorTarget, "mentor_id">
+) {
+  return target.mentor_id === viewer.id;
+}
+
+/** Supervisor/BC or assigned mentor — person-file / dashboard access. */
+export function isPersonnelSupervisorOrMentorOf(
+  viewer: SupervisorViewer,
+  target: SupervisorTarget
+) {
+  return isPersonnelSupervisorOf(viewer, target) || isPersonnelMentorOf(viewer, target);
 }
 
 export type PersonnelProfile = Profile & {
@@ -80,9 +97,11 @@ export type PersonnelProfile = Profile & {
   kids_birthdays: string | null;
   primary_location_id: string | null;
   supervisor_id: string | null;
+  mentor_id: string | null;
   ems_cleared_level_id: string | null;
   primary_location?: PersonnelLocation | null;
   supervisor?: ProfileSummary | null;
+  mentor?: ProfileSummary | null;
   ems_cleared_level?: { id: string; name: string } | null;
 };
 
@@ -414,11 +433,11 @@ export type PersonnelTrainingProgram = {
 
 /** Roster / org columns on profiles (safe for same-tenant directory SELECT). */
 export const PROFILE_ORG_COLUMNS =
-  "id, display_name, first_name, last_name, email, rank, swing_up, rank_promoted_on, is_admin, is_platform_operator, is_active, invited_at, created_at, employee_number, job_title, department, phone, hire_date, shift, primary_location_id, supervisor_id, ems_cleared_level_id";
+  "id, display_name, first_name, last_name, email, rank, swing_up, rank_promoted_on, is_admin, is_platform_operator, is_active, invited_at, created_at, employee_number, job_title, department, phone, hire_date, shift, primary_location_id, supervisor_id, mentor_id, ems_cleared_level_id";
 
 /** Directory list: omit phone/hire_date and permission embeds to minimize PII in the browser. */
 export const PERSONNEL_DIRECTORY_COLUMNS =
-  "id, display_name, first_name, last_name, email, rank, swing_up, rank_promoted_on, is_admin, is_active, employee_number, job_title, shift, primary_location_id, supervisor_id, ems_cleared_level_id";
+  "id, display_name, first_name, last_name, email, rank, swing_up, rank_promoted_on, is_admin, is_active, invited_at, employee_number, job_title, shift, primary_location_id, supervisor_id, mentor_id, ems_cleared_level_id";
 
 export const PROFILE_ORG_SELECT = `${PROFILE_ORG_COLUMNS}, ${PROFILE_PERMISSION_LEVELS_EMBED}`;
 
@@ -427,9 +446,9 @@ export const PERSONNEL_PRIVATE_COLUMNS =
 
 export const PERSONNEL_PRIVATE_EMBED = `personnel_private(${PERSONNEL_PRIVATE_COLUMNS})`;
 
-// Use the FK constraint name — `profiles!supervisor_id` is ambiguous on self-joins
-// and can resolve as "reports" (empty) instead of the assigned supervisor.
-export const PERSONNEL_PROFILE_SELECT = `${PROFILE_ORG_SELECT}, ${PERSONNEL_PRIVATE_EMBED}, primary_location:locations!profiles_primary_location_id_fkey(id, name), supervisor:profiles!profiles_supervisor_id_fkey(id, display_name, first_name, last_name, email), ems_cleared_level:ems_clearance_levels!profiles_ems_cleared_level_id_fkey(id, name)`;
+// Use the FK constraint name — `profiles!supervisor_id` / `profiles!mentor_id` are ambiguous
+// on self-joins and can resolve as "reports" (empty) instead of the assigned person.
+export const PERSONNEL_PROFILE_SELECT = `${PROFILE_ORG_SELECT}, ${PERSONNEL_PRIVATE_EMBED}, primary_location:locations!profiles_primary_location_id_fkey(id, name), supervisor:profiles!profiles_supervisor_id_fkey(id, display_name, first_name, last_name, email), mentor:profiles!profiles_mentor_id_fkey(id, display_name, first_name, last_name, email), ems_cleared_level:ems_clearance_levels!profiles_ems_cleared_level_id_fkey(id, name)`;
 
 export const PERSONNEL_DIRECTORY_SELECT = `${PERSONNEL_DIRECTORY_COLUMNS}, primary_location:locations!profiles_primary_location_id_fkey(id, name), ems_cleared_level:ems_clearance_levels!profiles_ems_cleared_level_id_fkey(id, name)`;
 

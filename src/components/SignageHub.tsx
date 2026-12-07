@@ -140,8 +140,13 @@ export function SignageHub({ integration, rooms, displays, locations }: Props) {
                 disabled={pending || !integration}
                 onClick={() =>
                   run(async () => {
-                    await testSignageConnection();
-                  }, "Graph connection OK.")
+                    const result = await testSignageConnection();
+                    setMessage(
+                      result.checkedRoom
+                        ? `Connection OK. Read the calendar for ${result.checkedRoom}.`
+                        : "Credentials OK. Add a room, then test again to confirm calendar access."
+                    );
+                  })
                 }
               >
                 Test connection

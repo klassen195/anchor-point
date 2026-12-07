@@ -18,10 +18,22 @@ const nextConfig: NextConfig = {
         destination: "/programs/:id/modules/:moduleId",
         permanent: true,
       },
-      { source: "/instructor/courses/new", destination: "/instructor/programs/new", permanent: true },
+      { source: "/instructor", destination: "/programs/manage", permanent: true },
+      { source: "/instructor/courses/new", destination: "/programs/new", permanent: true },
       {
         source: "/instructor/courses/:id/edit",
-        destination: "/instructor/programs/:id/edit",
+        destination: "/programs/:id/edit",
+        permanent: true,
+      },
+      { source: "/instructor/programs/new", destination: "/programs/new", permanent: true },
+      {
+        source: "/instructor/programs/:id/edit",
+        destination: "/programs/:id/edit",
+        permanent: true,
+      },
+      {
+        source: "/instructor/programs/:id/modules/:moduleId/edit",
+        destination: "/programs/:id/edit/modules/:moduleId",
         permanent: true,
       },
     ];

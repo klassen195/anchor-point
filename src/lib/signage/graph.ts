@@ -45,16 +45,43 @@ async function getAccessToken(creds: GraphCredentials): Promise<string> {
   return json.access_token;
 }
 
-export async function testGraphConnection(creds: GraphCredentials): Promise<void> {
+/**
+ * Verifies credentials by requesting a token, then (when a room is given) reading that room's
+ * calendar. Uses only the Calendars.Read permission; does not call /organization, which needs
+ * extra directory permissions the app should not have.
+ */
+export async function testGraphConnection(
+  creds: GraphCredentials,
+  roomUpn?: string | null
+): Promise<{ checkedRoom: string | null }> {
   const token = await getAccessToken(creds);
-  const res = await fetch("https://graph.microsoft.com/v1.0/organization?$select=id,displayName", {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: "no-store",
+  if (!roomUpn) return { checkedRoom: null };
+
+  const now = new Date();
+  const params = new URLSearchParams({
+    startDateTime: now.toISOString(),
+    endDateTime: new Date(now.getTime() + 60 * 60 * 1000).toISOString(),
+    $select: "id",
+    $top: "1",
   });
+  const res = await fetch(
+    `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(roomUpn)}/calendarView?${params}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    }
+  );
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`Graph test failed (${res.status}): ${text.slice(0, 240)}`);
+    const hint =
+      res.status === 403
+        ? " Check that Calendars.Read has admin consent and that any application access policy includes this mailbox."
+        : res.status === 404
+          ? " Check the room mailbox address."
+          : "";
+    throw new Error(`Calendar test failed for ${roomUpn} (${res.status}).${hint} ${text.slice(0, 200)}`);
   }
+  return { checkedRoom: roomUpn };
 }
 
 /** Fetch calendar view for a room resource mailbox (UPN/email). */

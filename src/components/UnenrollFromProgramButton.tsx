@@ -19,10 +19,10 @@ export function UnenrollFromProgramButton({
       size="sm"
       disabled={pending}
       onClick={() => {
-        const moduleLabel = enrolledCount === 1 ? "1 course" : `${enrolledCount} courses`;
+        const moduleLabel = enrolledCount === 1 ? "1 module" : `${enrolledCount} modules`;
         if (
           !window.confirm(
-            `Leave this module? You'll be unenrolled from ${moduleLabel}. Your progress will be saved if you enroll again later.`
+            `Leave this program? You'll be unenrolled from ${moduleLabel}. Your progress will be saved if you enroll again later.`
           )
         ) {
           return;
@@ -30,7 +30,7 @@ export function UnenrollFromProgramButton({
         startTransition(() => unenrollFromProgram({ programId }));
       }}
     >
-      {pending ? "Leaving..." : "Leave module"}
+      {pending ? "Leaving..." : "Leave program"}
     </Button>
   );
 }

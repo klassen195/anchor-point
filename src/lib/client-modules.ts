@@ -43,7 +43,7 @@ export function isClientModuleKey(value: string): value is ClientModuleKey {
 
 export function clientModuleLabel(key: ClientModuleKey): string {
   if (key === "access_professional_services") return "Services";
-  if (key === "author_training") return "Instructor";
+  if (key === "author_training") return "Author training";
   if (key === "approval_tracker") return "Policy Tracker";
   if (key === "document_training") return "Training";
   if (key === "access_reports") return "Reports";

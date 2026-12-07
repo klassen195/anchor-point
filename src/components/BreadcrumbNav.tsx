@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import {
   Home,
   GraduationCap,
-  BookOpen,
   Shield,
   ClipboardList,
   ArrowLeftRight,
@@ -35,15 +34,41 @@ export function BreadcrumbNav() {
   const pathname = usePathname();
   const paths = pathname.split("/").filter(Boolean);
 
-  // Landing page and program detail trees use their own navigation.
+  // Landing page and program learner trees use their own navigation.
   if (paths.length === 0) return null;
-  if (paths[0] === "programs" && paths.length > 1) {
+
+  const programsAuthoring =
+    paths[0] === "programs" &&
+    (paths[1] === "new" ||
+      paths[1] === "manage" ||
+      (paths.length >= 3 && paths[2] === "edit"));
+
+  if (paths[0] === "programs" && paths.length > 1 && !programsAuthoring) {
     return null;
   }
 
   const breadcrumbs: Crumb[] = [{ label: "Dashboard", href: "/", icon: <Home className="h-4 w-4" /> }];
 
-  if (paths[0] === "shift-exchange") {
+  if (programsAuthoring) {
+    breadcrumbs.push({
+      label: "Programs",
+      href: "/programs",
+      icon: <GraduationCap className="h-4 w-4" />,
+    });
+    if (paths[1] === "new") {
+      breadcrumbs.push({ label: "New program" });
+    } else if (paths[1] === "manage") {
+      breadcrumbs.push({ label: "Manage" });
+    } else if (paths[2] === "edit") {
+      breadcrumbs.push({
+        label: "Edit program",
+        href: paths.length > 3 ? `/programs/${paths[1]}/edit` : undefined,
+      });
+      if (paths[3] === "modules" && paths[4]) {
+        breadcrumbs.push({ label: "Edit module" });
+      }
+    }
+  } else if (paths[0] === "shift-exchange") {
     breadcrumbs.push({
       label: "Shift Exchange",
       href: paths.length === 1 ? undefined : "/shift-exchange",
@@ -193,12 +218,6 @@ export function BreadcrumbNav() {
           label: "Programs",
           href: isLast ? undefined : "/programs",
           icon: <GraduationCap className="h-4 w-4" />,
-        });
-      } else if (path === "instructor") {
-        breadcrumbs.push({
-          label: "Instructor",
-          href: isLast ? undefined : "/instructor",
-          icon: <BookOpen className="h-4 w-4" />,
         });
       } else if (path === "admin") {
         breadcrumbs.push({

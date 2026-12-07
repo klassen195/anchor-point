@@ -29,6 +29,7 @@ import {
   personnelDisplayName,
   personnelShiftLabel,
   isPersonnelSupervisorOf,
+  isPersonnelSupervisorOrMentorOf,
   familyDateEventLabel,
   familyDateTitle,
   rankShowsPromotionDate,
@@ -92,7 +93,7 @@ export default async function PersonnelDetailPage({
   if (profile.is_platform_operator && !viewer.is_platform_operator) notFound();
 
   const isSupervisorOfPerson = isPersonnelSupervisorOf(access, profile);
-  if (!canManage && !isSelf && !isSupervisorOfPerson) {
+  if (!canManage && !isSelf && !isPersonnelSupervisorOrMentorOf(access, profile)) {
     redirect(`/personnel/${access.id}`);
   }
 
@@ -262,6 +263,11 @@ export default async function PersonnelDetailPage({
     {
       label: "Supervisor",
       value: profile.supervisor ? personnelDisplayName(profile.supervisor) : "—",
+      fullWidth: true as const,
+    },
+    {
+      label: "Mentor",
+      value: profile.mentor ? personnelDisplayName(profile.mentor) : "—",
       fullWidth: true as const,
     },
     { label: "Employee #", value: profile.employee_number || "—" },

@@ -5,11 +5,13 @@ import { Button } from "@/components/ui/Button";
 
 export function ModulePageNav({
   programId,
+  programTitle,
   prevModuleId,
   nextModuleId,
   className,
 }: {
   programId: string;
+  programTitle: string;
   prevModuleId: string | null;
   nextModuleId: string | null;
   className?: string;
@@ -26,8 +28,10 @@ export function ModulePageNav({
       ) : (
         <div />
       )}
-      <Button variant="ghost" asChild>
-        <Link href={`/programs/${programId}`}>Back to module</Link>
+      <Button variant="outline" asChild>
+        <Link href={`/programs/${programId}`} className="max-w-[16rem] truncate sm:max-w-xs">
+          Back to {programTitle}
+        </Link>
       </Button>
       {nextModuleId ? (
         <Button asChild>

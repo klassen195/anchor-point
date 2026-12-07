@@ -32,6 +32,7 @@ export default async function ModulePage({ params }: { params: Promise<{ id: str
     <>
       <ModulePageNav
         programId={id}
+        programTitle={ctx.program.title}
         prevModuleId={ctx.prevModuleId}
         nextModuleId={ctx.nextModuleId}
         className="mb-6"
@@ -50,9 +51,9 @@ export default async function ModulePage({ params }: { params: Promise<{ id: str
             />
             {ctx.canEdit ? (
               <Button variant="outline" size="sm" asChild>
-                <Link href={`/instructor/programs/${id}/modules/${moduleId}/edit`}>
+                <Link href={`/programs/${id}/edit/modules/${moduleId}`}>
                   <Pencil className="mr-2 h-4 w-4" />
-                  Edit course
+                  Edit module
                 </Link>
               </Button>
             ) : null}
@@ -64,16 +65,18 @@ export default async function ModulePage({ params }: { params: Promise<{ id: str
               {ctx.module.content}
             </article>
           ) : (
-            <p className="text-sm text-muted-foreground">No overview content for this course.</p>
+            <p className="text-sm text-muted-foreground">No overview content for this module.</p>
           )}
 
-          {linkedResources.length > 0 ? (
+          {linkedResources.length > 0 || ctx.canEdit ? (
             <ModuleResourceList
               programId={id}
               moduleId={moduleId}
               resources={linkedResources}
               enrolled={ctx.enrolled}
               completedResourceIds={ctx.completedResourceIds}
+              canEdit={ctx.canEdit}
+              nextSortOrder={ctx.resources.length + 1}
             />
           ) : null}
 
@@ -93,13 +96,14 @@ export default async function ModulePage({ params }: { params: Promise<{ id: str
               completed={ctx.completed}
             />
           ) : ctx.enrolled && ctx.completed ? (
-            <p className="text-sm font-medium text-green-500">All course items completed</p>
+            <p className="text-sm font-medium text-green-500">All module items completed</p>
           ) : null}
         </CardContent>
       </Card>
 
       <ModulePageNav
         programId={id}
+        programTitle={ctx.program.title}
         prevModuleId={ctx.prevModuleId}
         nextModuleId={ctx.nextModuleId}
         className="mt-6"

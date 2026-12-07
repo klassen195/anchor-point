@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { CheckCircle2, Circle, ChevronRight } from "lucide-react";
 import type { ProgramModuleEntry } from "@/lib/training-lms-types";
 import { HighlightStarButton } from "@/components/HighlightStarButton";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 
 export function ProgramModuleList({
@@ -24,15 +24,12 @@ export function ProgramModuleList({
   canOpen: boolean;
 }) {
   if (modules.length === 0) {
-    return <p className="text-sm text-muted-foreground">No courses in this module yet.</p>;
+    return <p className="text-sm text-muted-foreground">No modules in this program yet.</p>;
   }
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="text-lg">Module courses</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2">
+      <CardContent className="space-y-2 pt-6">
         {modules.map((moduleItem, index) => {
           const isEnrolled = enrolledModuleIds.has(moduleItem.id);
           const isCompleted = isEnrolled && completedModuleIds.has(moduleItem.id);
@@ -86,7 +83,11 @@ export function ProgramModuleList({
           );
 
           return canOpen ? (
-            <Link key={moduleItem.id} href={`/programs/${programId}/modules/${moduleItem.id}`} className="block">
+            <Link
+              key={moduleItem.id}
+              href={`/programs/${programId}/modules/${moduleItem.id}`}
+              className="block"
+            >
               {row}
             </Link>
           ) : (

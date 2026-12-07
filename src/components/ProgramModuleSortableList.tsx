@@ -62,7 +62,7 @@ function SortableModuleRow({
       </button>
 
       <Link
-        href={`/instructor/programs/${programId}/modules/${moduleItem.id}/edit`}
+        href={`/programs/${programId}/edit/modules/${moduleItem.id}`}
         className="flex min-w-0 flex-1 items-center gap-4 py-4 pr-4 transition-colors hover:bg-muted/50"
       >
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground">
@@ -133,13 +133,13 @@ export function ProgramModuleSortableList({
   }
 
   if (orderedModules.length === 0) {
-    return <p className="text-sm text-muted-foreground">No courses yet. Create one below.</p>;
+    return <p className="text-sm text-muted-foreground">No modules yet. Create one below.</p>;
   }
 
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
-        {pending ? "Saving order..." : "Drag courses to reorder."}
+        {pending ? "Saving order..." : "Drag modules to reorder."}
       </p>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={orderedModules.map((moduleItem) => moduleItem.id)} strategy={verticalListSortingStrategy}>

@@ -54,11 +54,15 @@ function mergeProfilesById(lists: PersonnelProfile[][]) {
   return [...byId.values()].sort(comparePersonnelByName);
 }
 
-async function fetchAssignedReports(supabase: SupabaseClient, supervisorId: string) {
+async function fetchProfilesByRelation(
+  supabase: SupabaseClient,
+  column: "supervisor_id" | "mentor_id",
+  relatedId: string
+) {
   const { data, error } = await supabase
     .from("profiles")
     .select(PERSONNEL_PROFILE_SELECT)
-    .eq("supervisor_id", supervisorId)
+    .eq(column, relatedId)
     .eq("is_active", true)
     .order("last_name", { ascending: true, nullsFirst: false })
     .order("first_name", { ascending: true, nullsFirst: false });
@@ -67,7 +71,7 @@ async function fetchAssignedReports(supabase: SupabaseClient, supervisorId: stri
     const fallback = await supabase
       .from("profiles")
       .select(PROFILE_ORG_COLUMNS)
-      .eq("supervisor_id", supervisorId)
+      .eq(column, relatedId)
       .eq("is_active", true)
       .order("last_name", { ascending: true, nullsFirst: false })
       .order("first_name", { ascending: true, nullsFirst: false });
@@ -90,6 +94,14 @@ async function fetchAssignedReports(supabase: SupabaseClient, supervisorId: stri
     ),
     error: null as PostgrestError | null,
   };
+}
+
+async function fetchAssignedReports(supabase: SupabaseClient, supervisorId: string) {
+  return fetchProfilesByRelation(supabase, "supervisor_id", supervisorId);
+}
+
+async function fetchAssignedMentees(supabase: SupabaseClient, mentorId: string) {
+  return fetchProfilesByRelation(supabase, "mentor_id", mentorId);
 }
 
 async function fetchShiftReports(
@@ -272,21 +284,28 @@ export function normalizePersonnelProfile(row: Record<string, unknown>): Personn
     kids_birthdays: privateFields.kids_birthdays ?? null,
     primary_location_id: (base.primary_location_id as string | null | undefined) ?? null,
     supervisor_id: (base.supervisor_id as string | null | undefined) ?? null,
+    mentor_id: (base.mentor_id as string | null | undefined) ?? null,
     ems_cleared_level_id: (base.ems_cleared_level_id as string | null | undefined) ?? null,
     primary_location: asSingleRelation(row.primary_location as PersonnelProfile["primary_location"]),
     supervisor: asSingleRelation(row.supervisor as PersonnelProfile["supervisor"]),
+    mentor: asSingleRelation(row.mentor as PersonnelProfile["mentor"]),
     ems_cleared_level: asSingleRelation(
       row.ems_cleared_level as PersonnelProfile["ems_cleared_level"]
     ),
   };
 }
 
-async function attachSupervisors(supabase: SupabaseClient, rows: PersonnelProfile[]) {
+async function attachRelatedProfiles(
+  supabase: SupabaseClient,
+  rows: PersonnelProfile[],
+  idKey: "supervisor_id" | "mentor_id",
+  embedKey: "supervisor" | "mentor"
+) {
   const missingIds = [
     ...new Set(
       rows
-        .filter((row) => row.supervisor_id && !row.supervisor)
-        .map((row) => row.supervisor_id as string)
+        .filter((row) => row[idKey] && !row[embedKey])
+        .map((row) => row[idKey] as string)
     ),
   ];
   if (missingIds.length === 0) return rows;
@@ -299,10 +318,18 @@ async function attachSupervisors(supabase: SupabaseClient, rows: PersonnelProfil
 
   const byId = new Map(data.map((row) => [row.id as string, row]));
   return rows.map((row) => {
-    if (row.supervisor || !row.supervisor_id) return row;
-    const supervisor = byId.get(row.supervisor_id);
-    return supervisor ? { ...row, supervisor } : row;
+    if (row[embedKey] || !row[idKey]) return row;
+    const related = byId.get(row[idKey] as string);
+    return related ? { ...row, [embedKey]: related } : row;
   });
+}
+
+async function attachSupervisors(supabase: SupabaseClient, rows: PersonnelProfile[]) {
+  return attachRelatedProfiles(supabase, rows, "supervisor_id", "supervisor");
+}
+
+async function attachMentors(supabase: SupabaseClient, rows: PersonnelProfile[]) {
+  return attachRelatedProfiles(supabase, rows, "mentor_id", "mentor");
 }
 
 async function attachPrimaryLocations(supabase: SupabaseClient, rows: PersonnelProfile[]) {
@@ -360,7 +387,8 @@ async function attachEmsClearedLevels(supabase: SupabaseClient, rows: PersonnelP
 async function finalizePersonnelProfiles(supabase: SupabaseClient, rows: PersonnelProfile[]) {
   const withPermissions = await attachProfilePermissionLevels(supabase, rows);
   const withSupervisors = await attachSupervisors(supabase, withPermissions);
-  const withLocations = await attachPrimaryLocations(supabase, withSupervisors);
+  const withMentors = await attachMentors(supabase, withSupervisors);
+  const withLocations = await attachPrimaryLocations(supabase, withMentors);
   return attachEmsClearedLevels(supabase, withLocations);
 }
 
@@ -676,6 +704,19 @@ export async function viewerHasDirectReports(
     return { hasReports: true, error: null as PostgrestError | null };
   }
 
+  const { data: mentees, error: menteesError } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("mentor_id", viewer.id)
+    .limit(1);
+
+  if (menteesError) {
+    return { hasReports: false, error: menteesError as PostgrestError };
+  }
+  if ((mentees ?? []).length > 0) {
+    return { hasReports: true, error: null as PostgrestError | null };
+  }
+
   if (!isBattalionChiefRank(viewer.rank) || !viewer.shift) {
     return { hasReports: false, error: null as PostgrestError | null };
   }
@@ -701,8 +742,9 @@ export async function fetchSupervisorCrew(
   supabase: SupabaseClient,
   viewer: SupervisorViewer
 ) {
-  const [assigned, shift] = await Promise.all([
+  const [assigned, mentees, shift] = await Promise.all([
     fetchAssignedReports(supabase, viewer.id),
+    fetchAssignedMentees(supabase, viewer.id),
     fetchShiftReports(supabase, viewer),
   ]);
 
@@ -714,6 +756,14 @@ export async function fetchSupervisorCrew(
       error: assigned.error,
     };
   }
+  if (mentees.error) {
+    return {
+      rows: [] as PersonnelProfile[],
+      taskbooksByProfile: {} as Record<string, PersonnelTaskbook[]>,
+      qualificationsByProfile: {} as Record<string, PersonnelQualification[]>,
+      error: mentees.error,
+    };
+  }
   if (shift.error) {
     return {
       rows: [] as PersonnelProfile[],
@@ -723,7 +773,7 @@ export async function fetchSupervisorCrew(
     };
   }
 
-  const rows = mergeProfilesById([assigned.rows, shift.rows]);
+  const rows = mergeProfilesById([assigned.rows, mentees.rows, shift.rows]);
   const reportIds = rows.map((r) => r.id);
   const [
     { taskbooksByProfile, error: taskbooksError },
@@ -913,7 +963,7 @@ export async function fetchPersonnelTraining(
     const moduleId = link.module_id as string;
     acc.modules.set(moduleId, {
       module_id: moduleId,
-      title: titleByModule.get(moduleId) ?? "Course",
+      title: titleByModule.get(moduleId) ?? "Module",
       enrolled_at: enrolledAtByModule.get(moduleId) ?? "",
       completed_at: completedAtByModule.get(moduleId) ?? null,
     });
@@ -926,7 +976,7 @@ export async function fetchPersonnelTraining(
     if (linkedModuleIds.has(moduleId)) continue;
     orphanModules.push({
       module_id: moduleId,
-      title: titleByModule.get(moduleId) ?? "Course",
+      title: titleByModule.get(moduleId) ?? "Module",
       enrolled_at: enrolledAtByModule.get(moduleId) ?? "",
       completed_at: completedAtByModule.get(moduleId) ?? null,
     });
@@ -951,7 +1001,7 @@ export async function fetchPersonnelTraining(
   if (orphanModules.length > 0) {
     programs.push({
       program_id: "_unlinked",
-      title: "Other courses",
+      title: "Other modules",
       status: "published",
       modules: orphanModules.sort((a, b) => a.title.localeCompare(b.title)),
       enrolled_count: orphanModules.length,

@@ -68,7 +68,7 @@ export function ResourceDescriptionEditor({
       <Textarea
         id={`resource-description-${resourceId}`}
         rows={2}
-        placeholder="Optional — shown under the title on the course page"
+        placeholder="Optional — shown under the title on the module page"
         value={editDescription}
         onChange={(event) => {
           setSaved(false);

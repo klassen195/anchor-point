@@ -364,6 +364,7 @@ export async function updatePersonnelProfile(input: {
   kidsBirthdays: string | null;
   primaryLocationId: string | null;
   supervisorId: string | null;
+  mentorId: string | null;
   permissionLevelIds: string[];
   isAdmin: boolean;
   section?: string | null;
@@ -375,6 +376,9 @@ export async function updatePersonnelProfile(input: {
   }
   if (input.supervisorId && input.supervisorId === input.userId) {
     throw new Error("A person cannot be their own supervisor.");
+  }
+  if (input.mentorId && input.mentorId === input.userId) {
+    throw new Error("A person cannot be their own mentor.");
   }
 
   const firstName = input.firstName.trim() || null;
@@ -445,6 +449,7 @@ export async function updatePersonnelProfile(input: {
       shift: input.shift,
       primary_location_id: input.primaryLocationId || null,
       supervisor_id: input.supervisorId || null,
+      mentor_id: input.mentorId || null,
       is_admin: input.isAdmin,
     })
     .eq("id", input.userId);
@@ -1527,7 +1532,7 @@ export async function assignProgramToUser(input: { userId: string; programId: st
 
   const moduleIds = (programModuleRows ?? []).map((row) => row.module_id);
   if (moduleIds.length === 0) {
-    throw new Error("This module has no courses to enroll in.");
+    throw new Error("This program has no modules to enroll in.");
   }
 
   const enrolledAt = new Date().toISOString();

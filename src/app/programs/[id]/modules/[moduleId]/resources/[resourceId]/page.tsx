@@ -9,6 +9,7 @@ import {
   loadActiveQuizAttempt,
   loadLatestQuizAttempt,
   loadQuizAttemptQuestions,
+  loadQuizAttemptReview,
   loadQuizSettingsSummary,
 } from "@/lib/quiz-data";
 import { ModulePageNav } from "@/components/ModulePageNav";
@@ -50,10 +51,16 @@ export default async function ModuleResourcePage({
       ? await loadQuizAttemptQuestions(supabase, activeAttempt.id)
       : [];
 
+  const latestReview =
+    isQuiz && settings?.allowReviewAfterGrade && latestAttempt
+      ? await loadQuizAttemptReview(supabase, latestAttempt.id)
+      : null;
+
   return (
     <>
       <ModulePageNav
         programId={id}
+        programTitle={ctx.program.title}
         prevModuleId={ctx.prevModuleId}
         nextModuleId={ctx.nextModuleId}
         className="mb-6"
@@ -65,13 +72,15 @@ export default async function ModuleResourcePage({
             <div className="flex justify-end gap-2">
               {isQuiz && caps.manage_quiz_banks ? (
                 <Button variant="outline" size="sm" asChild>
-                  <Link href={`/admin/quizzes/${resourceId}/edit`}>Configure quiz</Link>
+                  <Link href={`/admin/quizzes/${resourceId}/edit?programId=${id}`}>
+                    Configure quiz
+                  </Link>
                 </Button>
               ) : null}
               <Button variant="outline" size="sm" asChild>
-                <Link href={`/instructor/programs/${id}/modules/${moduleId}/edit`}>
+                <Link href={`/programs/${id}/edit/modules/${moduleId}`}>
                   <Pencil className="mr-2 h-4 w-4" />
-                  Edit course
+                  Edit module
                 </Link>
               </Button>
             </div>
@@ -88,6 +97,7 @@ export default async function ModuleResourcePage({
               activeAttempt={activeAttempt}
               latestAttempt={latestAttempt}
               questions={quizQuestions}
+              latestReview={latestReview}
             />
           ) : (
             <>
@@ -106,6 +116,7 @@ export default async function ModuleResourcePage({
 
       <ModulePageNav
         programId={id}
+        programTitle={ctx.program.title}
         prevModuleId={ctx.prevModuleId}
         nextModuleId={ctx.nextModuleId}
         className="mt-6"

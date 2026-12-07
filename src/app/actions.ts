@@ -18,9 +18,10 @@ import { programTags } from "@/lib/labels";
 import type { ProgramStatus, ProgramTag } from "@/lib/training-lms-types";
 import { buildModuleResourceStoragePath, normalizeWebsiteUrl, parseYouTubeVideoId } from "@/lib/module-resources";
 import { scorePercent, shuffleArray } from "@/lib/quiz";
+import { loadQuizAttemptReview } from "@/lib/quiz-data";
 import { assertCapability } from "@/lib/capability-access";
 import { replaceProfilePermissionLevels } from "@/lib/permission-levels";
-import type { ModuleResourceType } from "@/lib/training-lms-types";
+import type { ModuleResourceType, QuizReviewItem } from "@/lib/training-lms-types";
 
 function throwIfDbError(error: import("@supabase/supabase-js").PostgrestError | null) {
   if (!error) return;
@@ -80,7 +81,7 @@ async function requireModuleEnrollment(
     .eq("module_id", moduleId)
     .eq("user_id", userId)
     .maybeSingle();
-  if (!data) throw new Error("Enroll in this course to track progress");
+  if (!data) throw new Error("Enroll in this module to track progress");
 }
 
 export async function signOut() {
@@ -289,7 +290,7 @@ export async function enrollInProgram(input: { programId: string }) {
 
   const moduleIds = (programModuleRows ?? []).map((row) => row.module_id);
   if (moduleIds.length === 0) {
-    throw new Error("This module has no courses to enroll in.");
+    throw new Error("This program has no modules to enroll in.");
   }
 
   const enrolledAt = new Date().toISOString();
@@ -479,7 +480,7 @@ export async function createProgram(input: {
     .select("id")
     .single();
   throwIfDbError(error);
-  if (!data) throw new Error("Failed to create module");
+  if (!data) throw new Error("Failed to create program");
 
   const { error: tagsError } = await supabase.from("program_tags").insert(
     tags.map((tag) => ({
@@ -489,8 +490,9 @@ export async function createProgram(input: {
   );
   throwIfDbError(tagsError);
 
-  revalidatePath("/instructor");
-  redirect(`/instructor/programs/${data.id}/edit`);
+  revalidatePath("/programs");
+  revalidatePath("/programs/manage");
+  redirect(`/programs/${data.id}/edit`);
 }
 
 export async function updateProgram(input: {
@@ -523,8 +525,9 @@ export async function updateProgram(input: {
   );
   throwIfDbError(tagsError);
 
-  revalidatePath("/instructor");
-  revalidatePath(`/instructor/programs/${input.id}/edit`);
+  revalidatePath("/programs");
+  revalidatePath("/programs/manage");
+  revalidatePath(`/programs/${input.id}/edit`);
   revalidatePath(`/programs/${input.id}`);
 }
 
@@ -550,8 +553,8 @@ export async function addModule(input: {
     sort_order: input.sortOrder,
   });
   throwIfDbError(linkError);
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
-  revalidatePath(`/instructor/programs/${input.programId}/modules/${moduleId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit/modules/${moduleId}`);
   revalidatePath(`/programs/${input.programId}`);
   revalidateModuleViews(input.programId, moduleId);
   return moduleId;
@@ -569,7 +572,7 @@ export async function linkModuleToProgram(input: {
     sort_order: input.sortOrder,
   });
   throwIfDbError(error);
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
   revalidatePath(`/programs/${input.programId}`);
 }
 
@@ -581,7 +584,7 @@ export async function unlinkModuleFromProgram(input: { programId: string; module
     .eq("program_id", input.programId)
     .eq("module_id", input.moduleId);
   throwIfDbError(error);
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
   revalidatePath(`/programs/${input.programId}`);
 }
 
@@ -597,7 +600,7 @@ export async function updateProgramModuleOrder(input: {
     .eq("program_id", input.programId)
     .eq("module_id", input.moduleId);
   throwIfDbError(error);
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
   revalidatePath(`/programs/${input.programId}`);
 }
 
@@ -613,7 +616,7 @@ export async function reorderProgramModules(input: { programId: string; moduleId
     throwIfDbError(error);
   }
 
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
   revalidatePath(`/programs/${input.programId}`);
 }
 
@@ -633,8 +636,8 @@ export async function reorderModuleResources(input: {
     throwIfDbError(error);
   }
 
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
-  revalidatePath(`/instructor/programs/${input.programId}/modules/${input.moduleId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit/modules/${input.moduleId}`);
   revalidateModuleViews(input.programId, input.moduleId);
 }
 
@@ -662,8 +665,8 @@ export async function updateModule(input: {
     .eq("module_id", input.moduleId);
   throwIfDbError(sortError);
 
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
-  revalidatePath(`/instructor/programs/${input.programId}/modules/${input.moduleId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit/modules/${input.moduleId}`);
   revalidatePath(`/programs/${input.programId}`);
   revalidateModuleViews(input.programId, input.moduleId);
 }
@@ -697,9 +700,9 @@ export async function prepareModuleResourceUpload(input: {
     .single();
 
   throwIfDbError(error);
-  if (!data) throw new Error("Failed to create course resource");
+  if (!data) throw new Error("Failed to create resource");
 
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
   revalidateModuleViews(input.programId, input.moduleId);
 
   return { resourceId: data.id as string, storagePath: data.storage_path as string };
@@ -717,20 +720,26 @@ export async function addModuleResourceYoutube(input: {
   const videoId = parseYouTubeVideoId(input.youtubeUrl);
   if (!videoId) throw new Error("Enter a valid YouTube URL.");
 
-  const { error } = await supabase.from("module_resources").insert({
-    module_id: input.moduleId,
-    title: input.title.trim(),
-    description: normalizeResourceDescription(input.description),
-    resource_type: "youtube",
-    storage_path: null,
-    file_name: videoId,
-    external_url: input.youtubeUrl.trim(),
-    sort_order: input.sortOrder,
-  });
+  const { data, error } = await supabase
+    .from("module_resources")
+    .insert({
+      module_id: input.moduleId,
+      title: input.title.trim(),
+      description: normalizeResourceDescription(input.description),
+      resource_type: "youtube",
+      storage_path: null,
+      file_name: videoId,
+      external_url: input.youtubeUrl.trim(),
+      sort_order: input.sortOrder,
+    })
+    .select("id")
+    .single();
   throwIfDbError(error);
+  if (!data) throw new Error("Failed to create YouTube resource");
 
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
   revalidateModuleViews(input.programId, input.moduleId);
+  return data.id as string;
 }
 
 export async function addModuleResourceLink(input: {
@@ -745,21 +754,27 @@ export async function addModuleResourceLink(input: {
   const externalUrl = normalizeWebsiteUrl(input.url);
   if (!externalUrl) throw new Error("Enter a valid website URL.");
 
-  const { error } = await supabase.from("module_resources").insert({
-    module_id: input.moduleId,
-    title: input.title.trim(),
-    description: normalizeResourceDescription(input.description),
-    resource_type: "link",
-    storage_path: null,
-    file_name: null,
-    external_url: externalUrl,
-    sort_order: input.sortOrder,
-  });
+  const { data, error } = await supabase
+    .from("module_resources")
+    .insert({
+      module_id: input.moduleId,
+      title: input.title.trim(),
+      description: normalizeResourceDescription(input.description),
+      resource_type: "link",
+      storage_path: null,
+      file_name: null,
+      external_url: externalUrl,
+      sort_order: input.sortOrder,
+    })
+    .select("id")
+    .single();
   throwIfDbError(error);
+  if (!data) throw new Error("Failed to create link resource");
 
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
-  revalidatePath(`/instructor/programs/${input.programId}/modules/${input.moduleId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit/modules/${input.moduleId}`);
   revalidateModuleViews(input.programId, input.moduleId);
+  return data.id as string;
 }
 
 export async function updateModuleResourceLink(input: {
@@ -786,8 +801,8 @@ export async function updateModuleResourceLink(input: {
     .eq("resource_type", "link");
   throwIfDbError(error);
 
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
-  revalidatePath(`/instructor/programs/${input.programId}/modules/${input.moduleId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit/modules/${input.moduleId}`);
   revalidateModuleViews(input.programId, input.moduleId);
 }
 
@@ -810,8 +825,8 @@ export async function updateModuleResourceDescription(input: {
     .eq("module_id", input.moduleId);
   throwIfDbError(error);
 
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
-  revalidatePath(`/instructor/programs/${input.programId}/modules/${input.moduleId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit/modules/${input.moduleId}`);
   revalidateModuleViews(input.programId, input.moduleId);
 }
 
@@ -830,7 +845,7 @@ export async function deleteModuleResource(input: {
   const { error } = await supabase.from("module_resources").delete().eq("id", input.resourceId);
   throwIfDbError(error);
 
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
   revalidateModuleViews(input.programId, input.moduleId);
 }
 
@@ -1028,8 +1043,8 @@ export async function addModuleResourceQuiz(input: {
   });
   throwIfDbError(settingsError);
 
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
-  revalidatePath(`/instructor/programs/${input.programId}/modules/${input.moduleId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit/modules/${input.moduleId}`);
   revalidateModuleViews(input.programId, input.moduleId);
   return resource.id as string;
 }
@@ -1070,8 +1085,8 @@ export async function addModuleResourceChecklist(input: {
   );
   throwIfDbError(itemsError);
 
-  revalidatePath(`/instructor/programs/${input.programId}/edit`);
-  revalidatePath(`/instructor/programs/${input.programId}/modules/${input.moduleId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit/modules/${input.moduleId}`);
   revalidateModuleViews(input.programId, input.moduleId);
   return resource.id as string;
 }
@@ -1101,7 +1116,7 @@ export async function addChecklistItem(input: {
   });
   throwIfDbError(error);
 
-  revalidatePath(`/instructor/programs/${input.programId}/modules/${input.moduleId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit/modules/${input.moduleId}`);
   revalidateModuleViews(input.programId, input.moduleId);
 }
 
@@ -1123,7 +1138,7 @@ export async function updateChecklistItem(input: {
     .eq("resource_id", input.resourceId);
   throwIfDbError(error);
 
-  revalidatePath(`/instructor/programs/${input.programId}/modules/${input.moduleId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit/modules/${input.moduleId}`);
   revalidateModuleViews(input.programId, input.moduleId);
 }
 
@@ -1142,7 +1157,7 @@ export async function deleteChecklistItem(input: {
     .eq("resource_id", input.resourceId);
   throwIfDbError(error);
 
-  revalidatePath(`/instructor/programs/${input.programId}/modules/${input.moduleId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit/modules/${input.moduleId}`);
   revalidateModuleViews(input.programId, input.moduleId);
 }
 
@@ -1217,6 +1232,7 @@ export async function updateQuizSettings(input: {
   resourceId: string;
   questionsPerAttempt: number;
   passPercent: number;
+  allowReviewAfterGrade: boolean;
 }) {
   const { supabase } = await requireQuizBankManager();
   const { error } = await supabase
@@ -1224,6 +1240,7 @@ export async function updateQuizSettings(input: {
     .update({
       questions_per_attempt: input.questionsPerAttempt,
       pass_percent: input.passPercent,
+      allow_review_after_grade: input.allowReviewAfterGrade,
       updated_at: new Date().toISOString(),
     })
     .eq("resource_id", input.resourceId);
@@ -1335,10 +1352,11 @@ export async function submitQuizAttempt(input: {
 
   const { data: settings } = await supabase
     .from("quiz_settings")
-    .select("pass_percent")
+    .select("pass_percent, allow_review_after_grade")
     .eq("resource_id", input.resourceId)
     .single();
   const passed = pct >= (settings?.pass_percent ?? 80);
+  const allowReview = Boolean(settings?.allow_review_after_grade);
 
   const { error: attemptError } = await supabase
     .from("quiz_attempts")
@@ -1359,8 +1377,12 @@ export async function submitQuizAttempt(input: {
     });
   }
 
+  const review: QuizReviewItem[] | null = allowReview
+    ? await loadQuizAttemptReview(supabase, input.attemptId)
+    : null;
+
   revalidateModuleViews(input.programId, input.moduleId);
-  return { scorePercent: pct, passed, correctCount, total };
+  return { scorePercent: pct, passed, correctCount, total, review };
 }
 
 export async function toggleProgramHighlight(input: { programId: string }) {

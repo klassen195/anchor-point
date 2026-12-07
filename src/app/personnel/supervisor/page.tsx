@@ -52,8 +52,8 @@ export default async function SupervisorDashboardPage() {
           </div>
           <p className="text-lg text-muted-foreground">
             Station, EMS, rank, swing-up, upcoming dates, qualifications, and open taskbooks for
-            your crew. Captains see assigned personnel; Battalion Chiefs see everyone on their
-            shift.
+            your crew. Captains see assigned personnel; mentors see mentees; Battalion Chiefs see
+            everyone on their shift.
           </p>
         </div>
         <Button asChild variant="outline">

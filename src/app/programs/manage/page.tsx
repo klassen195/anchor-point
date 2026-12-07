@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BookOpen, Plus } from "lucide-react";
-import { isAdmin, requireCaptainOrAdmin } from "@/lib/auth";
+import { isAdmin } from "@/lib/auth";
+import { requireCapability } from "@/lib/capability-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isMissingTrainingLmsTables } from "@/lib/supabase/errors";
 import { DatabaseSetup } from "@/components/DatabaseSetup";
@@ -14,8 +15,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 
-export default async function InstructorPage() {
-  const profile = await requireCaptainOrAdmin();
+export default async function ManageProgramsPage() {
+  const profile = await requireCapability("author_training");
   const supabase = await createSupabaseServerClient();
 
   let query = supabase
@@ -37,14 +38,16 @@ export default async function InstructorPage() {
         <div>
           <div className="mb-2 flex items-center gap-3">
             <BookOpen className="h-8 w-8 text-primary" />
-            <h1 className="text-4xl font-bold">Instructor Modules</h1>
+            <h1 className="text-4xl font-bold">Manage programs</h1>
           </div>
-          <p className="text-lg text-muted-foreground">Create and manage training modules and courses.</p>
+          <p className="text-lg text-muted-foreground">
+            Create and edit draft, published, and archived training programs.
+          </p>
         </div>
         <Button asChild>
-          <Link href="/instructor/programs/new">
+          <Link href="/programs/new">
             <Plus className="mr-2 h-4 w-4" />
-            New module
+            New program
           </Link>
         </Button>
       </div>
@@ -52,7 +55,7 @@ export default async function InstructorPage() {
       {programList.length === 0 ? (
         <div className="rounded-lg border py-12 text-center">
           <BookOpen className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-          <p className="text-muted-foreground">No modules yet. Create your first one.</p>
+          <p className="text-muted-foreground">No programs yet. Create your first one.</p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -73,7 +76,7 @@ export default async function InstructorPage() {
                   <CardTitle>{program.title}</CardTitle>
                 </div>
                 <Button variant="outline" asChild>
-                  <Link href={`/instructor/programs/${program.id}/edit`}>Edit</Link>
+                  <Link href={`/programs/${program.id}/edit`}>Edit</Link>
                 </Button>
               </CardHeader>
               {program.description ? (

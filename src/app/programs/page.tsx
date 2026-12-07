@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, GraduationCap } from "lucide-react";
+import { ArrowLeft, GraduationCap, Pencil, Plus } from "lucide-react";
 import { requireCapability, getProfileCapabilities } from "@/lib/capability-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isMissingTrainingLmsTables } from "@/lib/supabase/errors";
@@ -25,6 +25,7 @@ export default async function ProgramsPage({
 }) {
   const profile = await requireCapability("access_programs");
   const caps = await getProfileCapabilities(profile);
+  const canAuthor = caps.author_training;
   const limitedCatalog = !caps.browse_program_catalog;
   const params = await searchParams;
   const requestedTag = (params.tag ?? params.category) as ProgramTag | undefined;
@@ -43,25 +44,45 @@ export default async function ProgramsPage({
   const programList = mapProgramRows(programs as ProgramQueryRow[]);
   const tagCounts = countProgramsByTag(programList);
 
+  const authorActions = canAuthor ? (
+    <div className="flex flex-wrap gap-2">
+      <Button variant="outline" asChild>
+        <Link href="/programs/manage">
+          <Pencil className="mr-2 h-4 w-4" />
+          Manage
+        </Link>
+      </Button>
+      <Button asChild>
+        <Link href="/programs/new">
+          <Plus className="mr-2 h-4 w-4" />
+          New program
+        </Link>
+      </Button>
+    </div>
+  ) : null;
+
   if (!activeTag) {
     return (
       <div className="container mx-auto px-4 py-8">
-        <div className="mb-8">
-          <div className="mb-2 flex items-center gap-3">
-            <GraduationCap className="h-8 w-8 text-primary" />
-            <h1 className="text-4xl font-bold">{limitedCatalog ? "Assigned training" : "Programs"}</h1>
+        <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="mb-2 flex items-center gap-3">
+              <GraduationCap className="h-8 w-8 text-primary" />
+              <h1 className="text-4xl font-bold">{limitedCatalog ? "Assigned training" : "Programs"}</h1>
+            </div>
+            <p className="text-lg text-muted-foreground">
+              {limitedCatalog
+                ? "Programs you have been enrolled in by an instructor or admin."
+                : "Your training progress and the published program catalog."}
+            </p>
           </div>
-          <p className="text-lg text-muted-foreground">
-            {limitedCatalog
-              ? "Modules you have been enrolled in by an instructor or admin."
-              : "Your training progress and the published module catalog."}
-          </p>
+          {authorActions}
         </div>
         <TrainingProgressOverview supabase={supabase} profileId={profile.id} programs={programList} />
         {programList.length === 0 && limitedCatalog ? (
           <div className="rounded-lg border py-12 text-center">
             <GraduationCap className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-            <p className="text-muted-foreground">No assigned modules yet.</p>
+            <p className="text-muted-foreground">No assigned programs yet.</p>
           </div>
         ) : (
           <section>
@@ -87,20 +108,28 @@ export default async function ProgramsPage({
             All divisions
           </Link>
         </Button>
-        <div className="mb-2 flex items-center gap-3">
-          <GraduationCap className="h-8 w-8 text-primary" />
-          <h1 className="text-4xl font-bold">{tagLabel(activeTag)}</h1>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="mb-2 flex items-center gap-3">
+              <GraduationCap className="h-8 w-8 text-primary" />
+              <h1 className="text-4xl font-bold">{tagLabel(activeTag)}</h1>
+            </div>
+            <p className="text-lg text-muted-foreground">
+              {filteredPrograms.length} published program{filteredPrograms.length === 1 ? "" : "s"} in
+              this division.
+            </p>
+          </div>
+          {authorActions}
         </div>
-        <p className="text-lg text-muted-foreground">
-          {filteredPrograms.length} published module{filteredPrograms.length === 1 ? "" : "s"} in this division.
-        </p>
       </div>
 
       {filteredPrograms.length === 0 ? (
         <div className="rounded-lg border py-12 text-center">
           <GraduationCap className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
           <p className="text-muted-foreground">
-            {limitedCatalog ? "No assigned modules with this tag yet." : "No modules with this tag yet."}
+            {limitedCatalog
+              ? "No assigned programs with this tag yet."
+              : "No programs with this tag yet."}
           </p>
         </div>
       ) : (

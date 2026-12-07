@@ -48,6 +48,7 @@ export type Profile = {
   kids_birthdays?: string | null;
   primary_location_id?: string | null;
   supervisor_id?: string | null;
+  mentor_id?: string | null;
   ems_cleared_level_id?: string | null;
 };
 
@@ -155,7 +156,23 @@ export type QuizSettings = {
   resource_id: string;
   questions_per_attempt: number;
   pass_percent: number;
+  allow_review_after_grade: boolean;
   updated_at: string;
+};
+
+export type QuizReviewOption = {
+  id: string;
+  option_text: string;
+  is_correct: boolean;
+};
+
+export type QuizReviewItem = {
+  id: string;
+  prompt: string;
+  explanation: string | null;
+  selected_option_id: string | null;
+  is_correct: boolean;
+  options: QuizReviewOption[];
 };
 
 export type QuizAttempt = {

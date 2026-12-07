@@ -1,6 +1,5 @@
 import {
   GraduationCap,
-  BookOpen,
   ArrowLeftRight,
   CalendarDays,
   Package,
@@ -23,6 +22,7 @@ export type NavModuleDef = {
   icon: LucideIcon;
 };
 
+/** Nav entries for client modules. `author_training` stays a capability/module toggle but has no separate nav item — authoring lives under Programs. */
 export const MODULE_NAV: Partial<Record<ClientModuleKey, NavModuleDef>> = {
   access_shift_exchange: { href: "/shift-exchange", label: "Shift Exchange", icon: ArrowLeftRight },
   access_shift_plan: { href: "/shift-plan", label: "Shift Plan", icon: CalendarDays },
@@ -38,7 +38,6 @@ export const MODULE_NAV: Partial<Record<ClientModuleKey, NavModuleDef>> = {
   access_personnel: { href: "/personnel", label: "Personnel", icon: Users },
   document_training: { href: "/document-training", label: "Training", icon: ClipboardPen },
   approval_tracker: { href: "/approval-tracker", label: "Policy Tracker", icon: ListChecks },
-  author_training: { href: "/instructor", label: "Instructor", icon: BookOpen },
   access_reports: { href: "/reports", label: "Reports", icon: FileBarChart },
   access_signage: { href: "/signage", label: "Signage", icon: Monitor },
   access_station_supplies: {

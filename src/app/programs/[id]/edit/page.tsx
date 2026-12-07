@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { isAdmin, requireCaptainOrAdmin } from "@/lib/auth";
+import { isAdmin } from "@/lib/auth";
+import { requireCapability } from "@/lib/capability-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { programModulesFromRows } from "@/lib/program-modules";
 import {
@@ -13,7 +14,7 @@ import { Button } from "@/components/ui/Button";
 import type { Module } from "@/lib/training-lms-types";
 
 export default async function EditProgramPage({ params }: { params: Promise<{ id: string }> }) {
-  const profile = await requireCaptainOrAdmin();
+  const profile = await requireCapability("author_training");
   const { id } = await params;
   const supabase = await createSupabaseServerClient();
 
@@ -36,7 +37,9 @@ export default async function EditProgramPage({ params }: { params: Promise<{ id
   const linkedModuleIds = new Set(modules.map((moduleItem) => moduleItem.id));
 
   const { data: allModules } = await supabase.from("modules").select("*").order("title");
-  const linkableModules = ((allModules ?? []) as Module[]).filter((moduleItem) => !linkedModuleIds.has(moduleItem.id));
+  const linkableModules = ((allModules ?? []) as Module[]).filter(
+    (moduleItem) => !linkedModuleIds.has(moduleItem.id)
+  );
   const editableModuleIds = new Set(
     modules
       .filter((moduleItem) => isAdmin(profile) || moduleItem.created_by === profile.id)
@@ -47,8 +50,8 @@ export default async function EditProgramPage({ params }: { params: Promise<{ id
     <div className="container mx-auto max-w-3xl px-4 py-8">
       <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="mb-2 text-4xl font-bold">Edit module</h1>
-          <p className="text-lg text-muted-foreground">Update module details and manage courses.</p>
+          <h1 className="mb-2 text-4xl font-bold">Edit program</h1>
+          <p className="text-lg text-muted-foreground">Update program details and manage modules.</p>
         </div>
         <Button variant="outline" asChild>
           <Link href={`/programs/${id}`}>View program</Link>

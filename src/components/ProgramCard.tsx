@@ -61,14 +61,16 @@ export function ProgramCard({
           <CardContent>
             <div className="flex items-center gap-1 text-sm text-muted-foreground">
               <BookOpen className="h-4 w-4" />
-              <span>{moduleCount} course{moduleCount === 1 ? "" : "s"}</span>
+              <span>
+                {moduleCount} module{moduleCount === 1 ? "" : "s"}
+              </span>
             </div>
             {enrollmentStatus === "not_enrolled" ? (
               <p className="mt-4 text-sm text-muted-foreground">Not enrolled</p>
             ) : enrollmentStatus === "partially_enrolled" ? (
               <div className="mt-4 space-y-2">
                 <p className="text-sm text-muted-foreground">
-                  Partially enrolled ({enrolledCount} of {moduleCount} courses)
+                  Partially enrolled ({enrolledCount} of {moduleCount} modules)
                 </p>
                 {showProgress && progressPercent > 0 ? (
                   <ProgressBar value={progressPercent} showLabel />

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { isAdmin, requireCaptainOrAdmin } from "@/lib/auth";
+import { isAdmin } from "@/lib/auth";
+import { requireCapability } from "@/lib/capability-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { programModulesFromRows } from "@/lib/program-modules";
 import { loadChecklistItemsByResourceIds } from "@/lib/checklist-data";
@@ -13,7 +14,7 @@ export default async function EditModulePage({
 }: {
   params: Promise<{ id: string; moduleId: string }>;
 }) {
-  const profile = await requireCaptainOrAdmin();
+  const profile = await requireCapability("author_training");
   const { id, moduleId } = await params;
   const supabase = await createSupabaseServerClient();
 
@@ -50,15 +51,15 @@ export default async function EditModulePage({
     <div className="container mx-auto max-w-3xl px-4 py-8">
       <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="mb-2 text-4xl font-bold">Edit course</h1>
+          <h1 className="mb-2 text-4xl font-bold">Edit module</h1>
           <p className="text-lg text-muted-foreground">{program.title}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
-            <Link href={`/instructor/programs/${id}/edit`}>Back to module</Link>
+            <Link href={`/programs/${id}/edit`}>Back to {program.title}</Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link href={`/programs/${id}/modules/${moduleId}`}>View course</Link>
+            <Link href={`/programs/${id}/modules/${moduleId}`}>View module</Link>
           </Button>
         </div>
       </div>

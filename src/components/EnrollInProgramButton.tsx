@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 
 export function EnrollInProgramButton({
   programId,
-  label = "Enroll in module",
+  label = "Enroll in program",
 }: {
   programId: string;
   label?: string;

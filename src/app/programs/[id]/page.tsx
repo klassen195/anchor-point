@@ -12,6 +12,7 @@ import { DatabaseSetup } from "@/components/DatabaseSetup";
 import { ProgramBreadcrumb } from "@/components/ProgramBreadcrumb";
 import { ProgramEnrollmentPanel } from "@/components/ProgramEnrollmentPanel";
 import { ProgramUnenrollmentPanel } from "@/components/ProgramUnenrollmentPanel";
+import { AddProgramModuleForm } from "@/components/AddProgramModuleForm";
 import { ProgramModuleList } from "@/components/ProgramModuleList";
 import { HighlightStarButton } from "@/components/HighlightStarButton";
 import { ProgressBar } from "@/components/ProgressBar";
@@ -90,9 +91,9 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
               />
               {canEdit ? (
                 <Button variant="outline" asChild>
-                  <Link href={`/instructor/programs/${id}/edit`}>
+                  <Link href={`/programs/${id}/edit`}>
                     <Pencil className="mr-2 h-4 w-4" />
-                    Edit module
+                    Edit program
                   </Link>
                 </Button>
               ) : null}
@@ -108,7 +109,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
           <div className="flex items-center gap-3 rounded-lg border p-4">
             <BookOpen className="h-5 w-5 text-muted-foreground" />
             <div>
-              <p className="text-sm text-muted-foreground">Courses</p>
+              <p className="text-sm text-muted-foreground">Modules</p>
               <p className="font-medium">{modules.length}</p>
             </div>
           </div>
@@ -169,7 +170,12 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
         ) : null}
 
         <section>
-          <h2 className="mb-4 text-2xl font-bold">Module courses</h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-2xl font-bold">Modules</h2>
+            {canEdit ? (
+              <AddProgramModuleForm programId={id} nextSortOrder={modules.length + 1} />
+            ) : null}
+          </div>
           <ProgramModuleList
             programId={id}
             modules={modules}
