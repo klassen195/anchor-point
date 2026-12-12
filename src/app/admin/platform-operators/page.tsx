@@ -11,7 +11,7 @@ export default async function PlatformOperatorsAdminPage() {
     <div className="container mx-auto max-w-3xl px-4 py-8">
       <div className="mb-8">
         <div className="mb-2 flex items-center gap-3">
-          <Shield className="h-8 w-8 text-primary" />
+          <Shield className="h-8 w-8 text-amber-400" />
           <h1 className="text-3xl font-bold">Platform operators</h1>
         </div>
         <p className="text-muted-foreground">

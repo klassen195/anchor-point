@@ -14,7 +14,7 @@ export default async function ClientsAdminPage() {
     <div className="container mx-auto max-w-3xl px-4 py-8">
       <div className="mb-8">
         <div className="mb-2 flex items-center gap-3">
-          <Building2 className="h-8 w-8 text-primary" />
+          <Building2 className="h-8 w-8 text-amber-400" />
           <h1 className="text-3xl font-bold">Clients</h1>
         </div>
         <p className="text-muted-foreground">

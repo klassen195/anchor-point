@@ -37,6 +37,7 @@ type AdminLink = {
 type AdminGroup = {
   title: string;
   items: AdminLink[];
+  tone?: "platform";
 };
 
 const ADMIN_GROUPS: AdminGroup[] = [
@@ -187,10 +188,11 @@ export default async function AdminPage() {
   const ctx = await getAuthContext();
   const isPlatformAdmin = ctx.kind === "authenticated" && ctx.isPlatformAdmin;
 
-  const groups = isPlatformAdmin
+  const groups: AdminGroup[] = isPlatformAdmin
     ? [
         {
           title: "Platform",
+          tone: "platform",
           items: [
             {
               href: "/admin/clients",
@@ -223,44 +225,74 @@ export default async function AdminPage() {
       </div>
 
       <div className="space-y-6">
-        {groups.map((group) => (
-          <Card key={group.title}>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold tracking-tight text-muted-foreground">
-                {group.title}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              <ul className="divide-y divide-border">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        className={cn(
-                          "flex items-center gap-3 px-6 py-3 transition-colors",
-                          "hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
-                        )}
-                      >
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border bg-background text-muted-foreground">
-                          <Icon className="h-4 w-4" />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-medium">{item.label}</span>
-                          <span className="block truncate text-sm text-muted-foreground">
-                            {item.description}
+        {groups.map((group) => {
+          const isPlatform = group.tone === "platform";
+          return (
+            <Card
+              key={group.title}
+              className={cn(isPlatform && "border-amber-500/40 bg-amber-500/10")}
+            >
+              <CardHeader className="pb-3">
+                <CardTitle
+                  className={cn(
+                    "text-base font-semibold tracking-tight",
+                    isPlatform ? "text-amber-400" : "text-muted-foreground"
+                  )}
+                >
+                  {group.title}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <ul
+                  className={cn(
+                    "divide-y",
+                    isPlatform ? "divide-amber-500/20" : "divide-border"
+                  )}
+                >
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          className={cn(
+                            "flex items-center gap-3 px-6 py-3 transition-colors focus-visible:outline-none",
+                            isPlatform
+                              ? "hover:bg-amber-500/15 focus-visible:bg-amber-500/15"
+                              : "hover:bg-muted/50 focus-visible:bg-muted/50"
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "flex h-9 w-9 shrink-0 items-center justify-center rounded-md border",
+                              isPlatform
+                                ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
+                                : "bg-background text-muted-foreground"
+                            )}
+                          >
+                            <Icon className="h-4 w-4" />
                           </span>
-                        </span>
-                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </CardContent>
-          </Card>
-        ))}
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-sm font-medium">{item.label}</span>
+                            <span className="block truncate text-sm text-muted-foreground">
+                              {item.description}
+                            </span>
+                          </span>
+                          <ChevronRight
+                            className={cn(
+                              "h-4 w-4 shrink-0",
+                              isPlatform ? "text-amber-400/70" : "text-muted-foreground"
+                            )}
+                          />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
     </div>
   );
