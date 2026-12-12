@@ -8,6 +8,7 @@ import {
   createSignageRoom,
   deleteSignageDisplay,
   deleteSignageRoom,
+  getSignageDisplayUrl,
   rotateSignageDisplayToken,
   runSignageSyncNow,
   saveSignageIntegration,
@@ -292,7 +293,7 @@ export function SignageHub({ integration, rooms, displays, locations }: Props) {
               run(async () => {
                 const result = await createSignageDisplay(input);
                 setRevealedUrl({ id: result.display.id, url: result.url });
-                setMessage("Display created. Copy the BrightSign URL below — it is shown only until you refresh.");
+                setMessage("Display created. Copy the BrightSign URL below. You can view it again any time with Show URL.");
               })
             }
           />
@@ -340,6 +341,18 @@ export function SignageHub({ integration, rooms, displays, locations }: Props) {
                       await updateSignageDisplay(display.id, input);
                     }, "Display updated.")
                   }
+                  onShowUrl={() =>
+                    run(async () => {
+                      const result = await getSignageDisplayUrl(display.id);
+                      if (!result.url) {
+                        throw new Error(
+                          "This display was created before URLs could be viewed. Click Rotate URL once, then update the player with the new URL."
+                        );
+                      }
+                      setRevealedUrl({ id: display.id, url: result.url });
+                    })
+                  }
+                  onHideUrl={() => setRevealedUrl(null)}
                   onRotate={() =>
                     run(async () => {
                       const result = await rotateSignageDisplayToken(display.id);
@@ -557,6 +570,8 @@ function DisplayRow({
   pending,
   revealedUrl,
   onSave,
+  onShowUrl,
+  onHideUrl,
   onRotate,
   onDelete,
 }: {
@@ -564,6 +579,8 @@ function DisplayRow({
   rooms: SignageRoom[];
   pending: boolean;
   revealedUrl: string | null;
+  onShowUrl: () => void;
+  onHideUrl: () => void;
   onSave: (input: {
     name: string;
     layoutKey: SignageLayoutKey;
@@ -643,9 +660,39 @@ function DisplayRow({
         </Select>
       </div>
       {revealedUrl ? (
-        <Textarea readOnly value={revealedUrl} className="min-h-0 font-mono text-xs" rows={2} />
+        <div className="space-y-2">
+          <Textarea readOnly value={revealedUrl} className="min-h-0 font-mono text-xs" rows={2} />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                await navigator.clipboard.writeText(revealedUrl);
+              }}
+            >
+              <Copy className="h-4 w-4" />
+              Copy
+            </Button>
+            <Button type="button" size="sm" variant="ghost" asChild>
+              <a href={revealedUrl} target="_blank" rel="noreferrer">
+                <ExternalLink className="h-4 w-4" />
+                Preview
+              </a>
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={onHideUrl}>
+              Hide
+            </Button>
+          </div>
+          <FieldHint>
+            Copy this from the live site, not localhost, so the BrightSign player can reach it.
+          </FieldHint>
+        </div>
       ) : (
-        <FieldHint>Token is hashed at rest. Rotate to mint a new BrightSign URL.</FieldHint>
+        <FieldHint>
+          Click Show URL to view the BrightSign URL. Rotate URL mints a new one and stops the old one
+          working.
+        </FieldHint>
       )}
       <div className="flex flex-wrap gap-2">
         <Button
@@ -663,6 +710,9 @@ function DisplayRow({
           }
         >
           Save
+        </Button>
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onShowUrl}>
+          Show URL
         </Button>
         <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onRotate}>
           Rotate URL

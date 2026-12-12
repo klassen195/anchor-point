@@ -42,6 +42,14 @@ export function formatDateTime(value: string | null | undefined, empty = "—") 
   return `${pad2(dt.getMonth() + 1)}/${pad2(dt.getDate())}/${dt.getFullYear()} ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
 }
 
+/** Local 24-hour clock (`HH:mm`) for a datetime. */
+export function formatClockTime(value: string | Date | null | undefined, empty = "—") {
+  if (!value) return empty;
+  const dt = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(dt.getTime())) return empty;
+  return `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+}
+
 /** Display a Postgres/HTML time (`HH:MM` or `HH:MM:SS`) as 24-hour HH:mm. */
 export function formatTime(value: string | null | undefined, empty = "—") {
   if (!value) return empty;

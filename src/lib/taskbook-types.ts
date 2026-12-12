@@ -11,6 +11,7 @@ export type TaskbookGroupKey = TaskbookGroupOption["key"];
 
 export type TaskbookType = {
   id: string;
+  client_id?: string;
   created_at: string;
   updated_at: string;
   name: string;
@@ -39,7 +40,7 @@ export type TaskbookTypeWithPrerequisites = TaskbookType & {
 };
 
 export const TASKBOOK_TYPE_SELECT =
-  "id, created_at, updated_at, name, group_key, group_label, sort_order, is_active, auto_issued, requestable, pdip_eligible, qualification_id, notes";
+  "id, client_id, created_at, updated_at, name, group_key, group_label, sort_order, is_active, auto_issued, requestable, pdip_eligible, qualification_id, notes";
 
 export const TASKBOOK_PREREQUISITE_SELECT =
   "id, taskbook_type_id, code, label, sort_order, created_at";

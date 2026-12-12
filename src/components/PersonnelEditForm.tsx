@@ -140,7 +140,7 @@ export function PersonnelEditForm({
   const [jobTitle, setJobTitle] = useState(person.job_title ?? "");
   const [swingUp, setSwingUp] = useState<string[]>(() => normalizeSwingUpRanks(person.swing_up));
   const [rankPromotedOn, setRankPromotedOn] = useState(
-    () => effectiveRankPromotedOn(person.rank, person.rank_promoted_on, person.hire_date) ?? ""
+    () => effectiveRankPromotedOn(person.rank, person.rank_promoted_on, person.hire_date, rankCatalog) ?? ""
   );
   const [employeeNumber, setEmployeeNumber] = useState(person.employee_number ?? "");
   const [phone, setPhone] = useState(() => formatPhoneInput(person.phone ?? ""));
@@ -200,7 +200,7 @@ export function PersonnelEditForm({
           rank: rank || null,
           jobTitle: useTitle ? jobTitle || null : null,
           swingUp,
-          rankPromotedOn: effectiveRankPromotedOn(rank, rankPromotedOn || null, hireDate || null),
+          rankPromotedOn: effectiveRankPromotedOn(rank, rankPromotedOn || null, hireDate || null, rankCatalog),
           employeeNumber: employeeNumber || null,
           phone: phone ? formatPhoneInput(phone) || null : null,
           hireDate: hireDate || null,
@@ -559,7 +559,7 @@ export function PersonnelEditForm({
                 {!currentRankBehavior.no_probation &&
                 isRankOnProbation(
                   rank,
-                  effectiveRankPromotedOn(rank, rankPromotedOn || null, hireDate || null)
+                  effectiveRankPromotedOn(rank, rankPromotedOn || null, hireDate || null, rankCatalog)
                 ) ? (
                   <p className="text-xs text-amber-800">On probation (first year in rank)</p>
                 ) : null}
@@ -606,7 +606,7 @@ export function PersonnelEditForm({
                   })}
                 </div>
               </div>
-              {rankShowsPromotionDate(rank) && !currentRankBehavior.title_only ? (
+              {rankShowsPromotionDate(rank, rankCatalog) && !currentRankBehavior.title_only ? (
                 <div className="space-y-2">
                   <FieldLabel htmlFor="rankPromotedOn">Promoted to this rank</FieldLabel>
                   <Input

@@ -45,6 +45,7 @@ import {
 } from "@/lib/auth-password";
 import { isAdmin } from "@/lib/permissions";
 import { replaceProfilePermissionLevels } from "@/lib/permission-levels";
+import { isContactChannel, isMemberStatus } from "@/lib/member-status";
 
 function throwIfDbError(error: PostgrestError | null) {
   if (!error) return;
@@ -421,7 +422,7 @@ export async function updatePersonnelProfile(input: {
   const hireDate = input.hireDate || null;
   const rankPromotedOn = behavior.title_only
     ? null
-    : effectiveRankPromotedOn(rank, input.rankPromotedOn || null, hireDate);
+    : effectiveRankPromotedOn(rank, input.rankPromotedOn || null, hireDate, rankCatalog);
 
   const swingUpOptions =
     rankCatalog.length > 0 ? swingUpRanksFromCatalog(rankCatalog) : [...swingUpRanks];
@@ -474,6 +475,52 @@ export async function updatePersonnelProfile(input: {
   });
   revalidatePersonnel(input.userId);
   redirect(personnelFilePath(input.userId, input.section));
+}
+
+export async function updatePersonnelAvailability(input: {
+  userId: string;
+  memberStatus?: string;
+  doNotPage: boolean;
+  smsConsent: boolean;
+  preferredContactChannel: string;
+  awayUntil: string | null;
+  awayNote: string;
+}) {
+  const { asAdmin } = await assertCanEditPersonnelFile(input.userId);
+  if (!isContactChannel(input.preferredContactChannel)) throw new Error("Choose a contact channel.");
+
+  let awayUntil: string | null = null;
+  if (input.awayUntil?.trim()) {
+    const parsed = new Date(`${input.awayUntil.trim()}T23:59:59`);
+    if (Number.isNaN(parsed.getTime())) throw new Error("Use a valid away-until date.");
+    awayUntil = parsed.toISOString();
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: existing, error: readError } = await supabase
+    .from("profiles")
+    .select("sms_consent")
+    .eq("id", input.userId)
+    .maybeSingle();
+  throwIfDbError(readError);
+
+  const patch: Record<string, unknown> = {
+    do_not_page: input.doNotPage,
+    sms_consent: input.smsConsent,
+    preferred_contact_channel: input.preferredContactChannel,
+    away_until: awayUntil,
+    away_note: input.awayNote.trim().slice(0, 200),
+  };
+  if (input.smsConsent && !existing?.sms_consent) patch.sms_consent_at = new Date().toISOString();
+  if (!input.smsConsent) patch.sms_consent_at = null;
+  if (asAdmin && input.memberStatus !== undefined) {
+    if (!isMemberStatus(input.memberStatus)) throw new Error("Choose a member status.");
+    patch.member_status = input.memberStatus;
+  }
+
+  const { error } = await supabase.from("profiles").update(patch).eq("id", input.userId);
+  throwIfDbError(error);
+  revalidatePersonnel(input.userId);
 }
 
 export async function setPersonnelActive(input: {
@@ -893,7 +940,8 @@ async function assertCanAccessPersonnelFiles(profileId: string) {
     .eq("id", profileId)
     .maybeSingle();
   throwIfDbError(error);
-  if (!target || !isPersonnelSupervisorOf(access, target)) {
+  const { rows: rankCatalog } = await listPersonnelRanks(supabase);
+  if (!target || !isPersonnelSupervisorOf(access, target, rankCatalog)) {
     throw new Error("Not allowed to download this file.");
   }
   return viewer;
@@ -1656,7 +1704,8 @@ async function requireTaskbookDecider(profileId: string) {
     .maybeSingle();
   throwIfDbError(error);
   if (!target) throw new Error("Person not found.");
-  if (!isPersonnelSupervisorOf(viewer, target)) {
+  const { rows: rankCatalog } = await listPersonnelRanks(supabase);
+  if (!isPersonnelSupervisorOf(viewer, target, rankCatalog)) {
     throw new Error("Only this person's supervisor or a system admin can do that.");
   }
   return viewer;

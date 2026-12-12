@@ -18,6 +18,7 @@ export const CLIENT_MODULES = [
   "access_pdip",
   "access_signage",
   "access_station_supplies",
+  "access_callouts",
 ] as const satisfies readonly AppCapability[];
 
 export type ClientModuleKey = (typeof CLIENT_MODULES)[number];
@@ -50,6 +51,7 @@ export function clientModuleLabel(key: ClientModuleKey): string {
   if (key === "access_pdip") return "PDIP";
   if (key === "access_signage") return "Signage";
   if (key === "access_station_supplies") return "Station Supplies";
+  if (key === "access_callouts") return "Callouts";
   return capabilityMeta[key].label;
 }
 
@@ -92,7 +94,8 @@ function defaultModuleEnabled(module_key: ClientModuleKey): boolean {
   return (
     module_key !== "access_pdip" &&
     module_key !== "access_signage" &&
-    module_key !== "access_station_supplies"
+    module_key !== "access_station_supplies" &&
+    module_key !== "access_callouts"
   );
 }
 

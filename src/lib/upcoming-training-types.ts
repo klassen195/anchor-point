@@ -1,4 +1,5 @@
-import { BATTALION_CHIEF_RANK } from "@/lib/personnel-types";
+import { isBattalionChiefRank } from "@/lib/personnel-types";
+import type { PersonnelRank } from "@/lib/ranks-types";
 import { formatTime, isoDateLocal } from "@/lib/dates";
 
 export const UPCOMING_TRAINING_STATUSES = ["draft", "open", "closed", "cancelled"] as const;
@@ -387,10 +388,12 @@ export function isTrainingAttendancePending(
   return (TRAINING_ATTENDANCE_PENDING_STAGES as readonly string[]).includes(stage);
 }
 
+/** Shift-supervisor ranks (catalog `is_shift_supervisor`) route like Battalion Chief. */
 export function initialStageForApplicant(
-  rank: string | null | undefined
+  rank: string | null | undefined,
+  catalog?: readonly PersonnelRank[] | null
 ): TrainingAttendancePendingStage {
-  if (rank === BATTALION_CHIEF_RANK) return "pending_ops";
+  if (isBattalionChiefRank(rank, catalog)) return "pending_ops";
   if (rank === "Captain") return "pending_bc";
   return "pending_captain";
 }

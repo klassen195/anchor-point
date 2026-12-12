@@ -17,8 +17,8 @@ import {
   PERSONNEL_TASKBOOK_WITH_PROFILE_SELECT,
   PERSONNEL_TASKBOOK_PREREQ_CHECK_SELECT,
   PROFILE_ORG_COLUMNS,
+  BATTALION_CHIEF_RANK,
   comparePersonnelByName,
-  isBattalionChiefRank,
   normalizeSwingUpRanks,
   type PersonnelCertification,
   type PersonnelCertificationSection,
@@ -43,6 +43,22 @@ type SupervisorViewer = {
   rank?: string | null;
   shift?: PersonnelShift | null;
 };
+
+/** Active rank names flagged `is_shift_supervisor`; legacy Battalion Chief when no catalog exists. */
+export async function listShiftSupervisorRankNames(supabase: SupabaseClient): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("personnel_ranks")
+    .select("name, is_active, is_shift_supervisor");
+  if (error || !data?.length) return [BATTALION_CHIEF_RANK];
+  return data
+    .filter((row) => row.is_active && row.is_shift_supervisor)
+    .map((row) => row.name as string);
+}
+
+async function viewerIsShiftSupervisor(supabase: SupabaseClient, viewer: SupervisorViewer) {
+  if (!viewer.rank || !viewer.shift) return false;
+  return (await listShiftSupervisorRankNames(supabase)).includes(viewer.rank);
+}
 
 function mergeProfilesById(lists: PersonnelProfile[][]) {
   const byId = new Map<string, PersonnelProfile>();
@@ -108,7 +124,7 @@ async function fetchShiftReports(
   supabase: SupabaseClient,
   viewer: SupervisorViewer
 ) {
-  if (!isBattalionChiefRank(viewer.rank) || !viewer.shift) {
+  if (!(await viewerIsShiftSupervisor(supabase, viewer))) {
     return { rows: [] as PersonnelProfile[], error: null as PostgrestError | null };
   }
 
@@ -717,7 +733,7 @@ export async function viewerHasDirectReports(
     return { hasReports: true, error: null as PostgrestError | null };
   }
 
-  if (!isBattalionChiefRank(viewer.rank) || !viewer.shift) {
+  if (!(await viewerIsShiftSupervisor(supabase, viewer))) {
     return { hasReports: false, error: null as PostgrestError | null };
   }
 
@@ -801,11 +817,15 @@ export async function personHasSupervisorCoverage(
   if (!person.shift) {
     return { hasSupervisor: false, error: null as PostgrestError | null };
   }
+  const supervisorRanks = await listShiftSupervisorRankNames(supabase);
+  if (supervisorRanks.length === 0) {
+    return { hasSupervisor: false, error: null as PostgrestError | null };
+  }
 
   const { data, error } = await supabase
     .from("profiles")
     .select("id")
-    .eq("rank", "Battalion Chief")
+    .in("rank", supervisorRanks)
     .eq("shift", person.shift)
     .eq("is_active", true)
     .neq("id", person.id)
@@ -825,10 +845,14 @@ export async function listShiftBattalionChiefIds(
   shift: PersonnelShift,
   excludeId?: string
 ) {
+  const supervisorRanks = await listShiftSupervisorRankNames(supabase);
+  if (supervisorRanks.length === 0) {
+    return { ids: [] as string[], error: null as PostgrestError | null };
+  }
   let query = supabase
     .from("profiles")
     .select("id")
-    .eq("rank", "Battalion Chief")
+    .in("rank", supervisorRanks)
     .eq("shift", shift)
     .eq("is_active", true);
   if (excludeId) query = query.neq("id", excludeId);
@@ -845,9 +869,10 @@ export async function fetchPendingTaskbookApprovals(
   supabase: SupabaseClient,
   viewer: SupervisorViewer
 ) {
+  const isShiftSupervisor = await viewerIsShiftSupervisor(supabase, viewer);
   const [assigned, shift] = await Promise.all([
     supabase.from("profiles").select("id").eq("supervisor_id", viewer.id),
-    isBattalionChiefRank(viewer.rank) && viewer.shift
+    isShiftSupervisor && viewer.shift
       ? supabase
           .from("profiles")
           .select("id")

@@ -12,6 +12,7 @@ import {
   FileBarChart,
   Monitor,
   ScanBarcode,
+  Megaphone,
   type LucideIcon,
 } from "lucide-react";
 import type { ClientModuleKey } from "@/lib/client-modules";
@@ -45,4 +46,5 @@ export const MODULE_NAV: Partial<Record<ClientModuleKey, NavModuleDef>> = {
     label: "Station Supplies",
     icon: ScanBarcode,
   },
+  access_callouts: { href: "/callouts", label: "Callouts", icon: Megaphone },
 };

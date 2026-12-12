@@ -15,6 +15,7 @@ import {
   Tags,
   Truck,
   Users,
+  UsersRound,
   Layers,
   ListTree,
   ListChecks,
@@ -82,6 +83,12 @@ const ADMIN_GROUPS: AdminGroup[] = [
         label: "Permissions",
         description: "Named levels and capability matrix",
         icon: Shield,
+      },
+      {
+        href: "/admin/teams",
+        label: "Teams",
+        description: "Member teams for callouts and mission rosters",
+        icon: UsersRound,
       },
       {
         href: "/admin/ems-levels",

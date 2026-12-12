@@ -34,6 +34,18 @@ import {
   type PolygonRing,
 } from "@/lib/incident-types";
 import { assetDisplayLabel } from "@/lib/assets-types";
+import { clientAgencyName, clientMapDefaults } from "@/lib/clients";
+import { loadCurrentClient } from "@/lib/clients-server";
+import { isMissionKind } from "@/lib/incident-catalog";
+
+async function defaultMapCenter() {
+  const defaults = clientMapDefaults(await loadCurrentClient());
+  return {
+    lng: defaults?.center[0] ?? DEFAULT_MAP_CENTER.lng,
+    lat: defaults?.center[1] ?? DEFAULT_MAP_CENTER.lat,
+    zoom: defaults?.zoom ?? DEFAULT_MAP_ZOOM,
+  };
+}
 
 function throwIfDbError(error: PostgrestError | null) {
   if (!error) return;
@@ -174,9 +186,13 @@ export async function createIncident(formData: FormData) {
 
   const incident_type = parseIncidentType(formData.get("incident_type"));
   const location_text = emptyToNull(String(formData.get("location_text") ?? ""));
-  const map_center_lng = parseFloatOr(formData.get("map_center_lng"), DEFAULT_MAP_CENTER.lng);
-  const map_center_lat = parseFloatOr(formData.get("map_center_lat"), DEFAULT_MAP_CENTER.lat);
-  const map_zoom = parseFloatOr(formData.get("map_zoom"), DEFAULT_MAP_ZOOM);
+  const mapDefaults = await defaultMapCenter();
+  const map_center_lng = parseFloatOr(formData.get("map_center_lng"), mapDefaults.lng);
+  const map_center_lat = parseFloatOr(formData.get("map_center_lat"), mapDefaults.lat);
+  const map_zoom = parseFloatOr(formData.get("map_zoom"), mapDefaults.zoom);
+  const missionKindRaw = String(formData.get("mission_kind") ?? "").trim();
+  const mission_kind = isMissionKind(missionKindRaw) ? missionKindRaw : null;
+  const subject_summary = String(formData.get("subject_summary") ?? "").trim();
   const default_work_period_minutes = parsePositiveInt(
     formData.get("default_work_period_minutes"),
     DEFAULT_WORK_PERIOD_MINUTES
@@ -192,6 +208,8 @@ export async function createIncident(formData: FormData) {
       map_center_lat,
       map_zoom,
       default_work_period_minutes,
+      ...(mission_kind ? { mission_kind } : {}),
+      ...(subject_summary ? { subject_summary } : {}),
       created_by: profile.id,
       status: "active",
     })
@@ -409,7 +427,7 @@ export async function addHomeUnit(
     incident_id: incidentId,
     asset_id: assetId,
     label,
-    agency_name: "Kootenai Fire",
+    agency_name: clientAgencyName(await loadCurrentClient()) || null,
     unit_type: resolvedType,
     status: "staged",
   });
@@ -656,8 +674,9 @@ export async function uploadMapOverlay(incidentId: string, formData: FormData) {
     .maybeSingle();
 
   // Fit overlay roughly around current map center (~0.8km box at default zoom)
-  const lng = incident?.map_center_lng ?? DEFAULT_MAP_CENTER.lng;
-  const lat = incident?.map_center_lat ?? DEFAULT_MAP_CENTER.lat;
+  const fallbackCenter = incident ? null : await defaultMapCenter();
+  const lng = incident?.map_center_lng ?? fallbackCenter?.lng ?? DEFAULT_MAP_CENTER.lng;
+  const lat = incident?.map_center_lat ?? fallbackCenter?.lat ?? DEFAULT_MAP_CENTER.lat;
   const half = 0.004;
 
   const { error } = await supabase.from("incident_map_overlays").insert({

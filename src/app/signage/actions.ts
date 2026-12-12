@@ -277,6 +277,7 @@ export async function createSignageDisplay(input: {
       room_id: input.kind === "room" ? input.roomId : null,
       room_ids: input.kind === "overview" ? (input.roomIds ?? []) : [],
       token_hash: hashDisplayToken(token),
+      token_encrypted: encryptSecret(token),
       is_active: true,
     })
     .select(SIGNAGE_DISPLAY_SELECT)
@@ -356,7 +357,7 @@ export async function rotateSignageDisplayToken(
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase
     .from("signage_displays")
-    .update({ token_hash: hashDisplayToken(token) })
+    .update({ token_hash: hashDisplayToken(token), token_encrypted: encryptSecret(token) })
     .eq("id", id);
   throwIfMissing(error);
   if (error) throw new Error(supabaseErrorMessage(error));
@@ -364,6 +365,35 @@ export async function rotateSignageDisplayToken(
   const origin = await originFromHeaders();
   revalidatePath("/signage");
   return { token, url: `${origin}/signage/view/${token}` };
+}
+
+/**
+ * Returns the display's current kiosk URL, or null when the token was minted before URLs could be
+ * stored (rotate once to enable viewing).
+ */
+export async function getSignageDisplayUrl(id: string): Promise<{ url: string | null }> {
+  await requireClientId();
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("signage_displays")
+    .select("token_encrypted")
+    .eq("id", id)
+    .maybeSingle();
+  throwIfMissing(error);
+  if (error) throw new Error(supabaseErrorMessage(error));
+  if (!data) throw new Error("Display not found.");
+
+  const encrypted = (data as { token_encrypted: string | null }).token_encrypted?.trim();
+  if (!encrypted) return { url: null };
+
+  let token: string;
+  try {
+    token = decryptSecret(encrypted);
+  } catch {
+    throw new Error("Could not read the stored URL. Rotate the URL to mint a new one.");
+  }
+  const origin = await originFromHeaders();
+  return { url: `${origin}/signage/view/${token}` };
 }
 
 export async function deleteSignageDisplay(id: string) {

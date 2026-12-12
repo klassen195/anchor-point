@@ -5,7 +5,7 @@ import {
   rankHasTitle,
   swingUpRanks,
 } from "@/lib/labels";
-import { rankBehavior } from "@/lib/ranks-types";
+import { findPersonnelRank, rankBehavior, type PersonnelRank } from "@/lib/ranks-types";
 import { PROFILE_PERMISSION_LEVELS_EMBED } from "@/lib/permission-levels-types";
 
 export { formatPersonnelRankDisplay, isTitleOnlyRank, rankHasTitle };
@@ -32,11 +32,17 @@ export function personnelShiftLabel(shift: PersonnelShift | null | undefined) {
   return shift.charAt(0).toUpperCase() + shift.slice(1);
 }
 
-/** Rank that automatically supervises everyone on the same shift. */
+/** Legacy rank name for shift supervision when no rank catalog is available. */
 export const BATTALION_CHIEF_RANK = "Battalion Chief";
 
-export function isBattalionChiefRank(rank: string | null | undefined) {
-  return rank === BATTALION_CHIEF_RANK;
+type RankCatalog = readonly PersonnelRank[] | null | undefined;
+
+/** Shift-supervisor rank (catalog `is_shift_supervisor`; falls back to Battalion Chief). */
+export function isBattalionChiefRank(rank: string | null | undefined, catalog?: RankCatalog) {
+  if (!rank) return false;
+  const row = findPersonnelRank(catalog, rank);
+  if (row) return row.is_active && Boolean(row.is_shift_supervisor);
+  return rankBehavior(rank).is_shift_supervisor;
 }
 
 type SupervisorViewer = {
@@ -52,17 +58,25 @@ type SupervisorTarget = {
   shift?: PersonnelShift | null;
 };
 
-/** Battalion Chiefs supervise everyone else on their assigned shift. */
-export function isShiftBattalionChiefOf(viewer: SupervisorViewer, target: SupervisorTarget) {
-  if (!isBattalionChiefRank(viewer.rank)) return false;
+/** Shift supervisors (e.g. Battalion Chiefs) supervise everyone else on their assigned shift. */
+export function isShiftBattalionChiefOf(
+  viewer: SupervisorViewer,
+  target: SupervisorTarget,
+  catalog?: RankCatalog
+) {
+  if (!isBattalionChiefRank(viewer.rank, catalog)) return false;
   if (!viewer.shift || !target.shift) return false;
   if (viewer.id === target.id) return false;
   return viewer.shift === target.shift;
 }
 
 /** Assigned captain supervisor OR shift Battalion Chief. */
-export function isPersonnelSupervisorOf(viewer: SupervisorViewer, target: SupervisorTarget) {
-  return target.supervisor_id === viewer.id || isShiftBattalionChiefOf(viewer, target);
+export function isPersonnelSupervisorOf(
+  viewer: SupervisorViewer,
+  target: SupervisorTarget,
+  catalog?: RankCatalog
+) {
+  return target.supervisor_id === viewer.id || isShiftBattalionChiefOf(viewer, target, catalog);
 }
 
 /** Assigned mentor (Programs progress + supervisor dashboard for mentees). */
@@ -76,9 +90,10 @@ export function isPersonnelMentorOf(
 /** Supervisor/BC or assigned mentor — person-file / dashboard access. */
 export function isPersonnelSupervisorOrMentorOf(
   viewer: SupervisorViewer,
-  target: SupervisorTarget
+  target: SupervisorTarget,
+  catalog?: RankCatalog
 ) {
-  return isPersonnelSupervisorOf(viewer, target) || isPersonnelMentorOf(viewer, target);
+  return isPersonnelSupervisorOf(viewer, target, catalog) || isPersonnelMentorOf(viewer, target);
 }
 
 export type PersonnelProfile = Profile & {
@@ -1058,19 +1073,22 @@ export function isRankOnProbation(
   return today >= start && today < end;
 }
 
-/** Rank promotion date shown in UI / used for probation. Firefighter uses hire date. */
+/** Rank promotion date shown in UI / used for probation. Entry rank uses hire date. */
 export function effectiveRankPromotedOn(
   rank: string | null | undefined,
   rankPromotedOn: string | null | undefined,
-  hireDate: string | null | undefined
+  hireDate: string | null | undefined,
+  catalog?: RankCatalog
 ) {
-  if (rank === "Firefighter") return hireDate || null;
+  if (rank && rankBehavior(rank, catalog).is_entry_rank) return hireDate || null;
   return rankPromotedOn || null;
 }
 
-/** Entry firefighter rank has no separate promotion date. */
-export function rankShowsPromotionDate(rank: string | null | undefined) {
-  return Boolean(rank) && !isTitleOnlyRank(rank) && rank !== "Firefighter";
+/** Entry rank (e.g. Firefighter, Member) has no separate promotion date. */
+export function rankShowsPromotionDate(rank: string | null | undefined, catalog?: RankCatalog) {
+  if (!rank) return false;
+  const behavior = rankBehavior(rank, catalog);
+  return !behavior.title_only && !behavior.is_entry_rank;
 }
 
 export function isTaskbookOverdue(taskbook: {

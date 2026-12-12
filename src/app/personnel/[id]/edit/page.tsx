@@ -35,6 +35,15 @@ import { PersonnelDatabaseSetup } from "@/components/PersonnelDatabaseSetup";
 import { PersonnelEditForm } from "@/components/PersonnelEditForm";
 import { PersonnelBackToFileButton } from "@/components/PersonnelSectionNavButtons";
 import { currentUserHasCapability } from "@/lib/capability-access";
+import {
+  MEMBER_AVAILABILITY_COLUMNS,
+  isContactChannel,
+  isMemberStatus,
+} from "@/lib/member-status";
+import {
+  PersonnelAvailabilityCard,
+  type PersonnelAvailability,
+} from "@/components/PersonnelAvailabilityCard";
 
 export default async function PersonnelEditPage({
   params,
@@ -173,6 +182,26 @@ export default async function PersonnelEditPage({
     ? await supabase.from("programs").select("id, title, status").order("title")
     : { data: [] as { id: string; title: string; status: string }[] };
 
+  const { data: availabilityRow } = await supabase
+    .from("profiles")
+    .select(MEMBER_AVAILABILITY_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
+  const availability: PersonnelAvailability | null = availabilityRow
+    ? {
+        member_status: isMemberStatus(availabilityRow.member_status)
+          ? availabilityRow.member_status
+          : "active",
+        do_not_page: Boolean(availabilityRow.do_not_page),
+        sms_consent: Boolean(availabilityRow.sms_consent),
+        preferred_contact_channel: isContactChannel(availabilityRow.preferred_contact_channel)
+          ? availabilityRow.preferred_contact_channel
+          : "sms",
+        away_until: (availabilityRow.away_until as string | null) ?? null,
+        away_note: (availabilityRow.away_note as string | null) ?? "",
+      }
+    : null;
+
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
@@ -182,6 +211,10 @@ export default async function PersonnelEditPage({
         </div>
         <PersonnelBackToFileButton personId={id} />
       </div>
+
+      {availability ? (
+        <PersonnelAvailabilityCard userId={id} initial={availability} canEditStatus={asAdmin} />
+      ) : null}
 
       <PersonnelEditForm
         person={profile}

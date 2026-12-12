@@ -31,6 +31,8 @@ export type PersonnelRankFormInput = {
   title_only?: boolean;
   no_probation?: boolean;
   swing_up_eligible?: boolean;
+  is_shift_supervisor?: boolean;
+  is_entry_rank?: boolean;
 };
 
 function revalidateRanks() {
@@ -47,6 +49,8 @@ function normalizeFlags(input: PersonnelRankFormInput, previous?: PersonnelRank)
     title_only: titleOnly,
     no_probation: input.no_probation ?? previous?.no_probation ?? false,
     swing_up_eligible: input.swing_up_eligible ?? previous?.swing_up_eligible ?? false,
+    is_shift_supervisor: input.is_shift_supervisor ?? previous?.is_shift_supervisor ?? false,
+    is_entry_rank: input.is_entry_rank ?? previous?.is_entry_rank ?? false,
   };
 }
 

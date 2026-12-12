@@ -26,7 +26,8 @@ async function isKioskRequest() {
   return (
     pathname.startsWith("/signage/view/") ||
     pathname.startsWith("/s/") ||
-    pathname.startsWith("/station-supplies/kiosk/")
+    pathname.startsWith("/station-supplies/kiosk/") ||
+    pathname.startsWith("/callouts/respond/")
   );
 }
 

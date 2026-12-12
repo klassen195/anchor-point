@@ -1,5 +1,7 @@
+import { cache } from "react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { normalizeClientCode } from "@/lib/clients";
+import { getAuthContext } from "@/lib/auth";
+import { CLIENT_SELECT, normalizeClientCode, type Client } from "@/lib/clients";
 
 export async function resolveClientIdByCode(code: string): Promise<string | null> {
   const normalized = normalizeClientCode(code);
@@ -12,6 +14,20 @@ export async function resolveClientIdByCode(code: string): Promise<string | null
   if (error) throw error;
   return (data as string | null) ?? null;
 }
+
+/** Acting client row (org profile, map defaults, agency name) for the current session. */
+export const loadCurrentClient = cache(async (): Promise<Client | null> => {
+  const ctx = await getAuthContext();
+  if (ctx.kind !== "authenticated") return null;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("clients")
+    .select(CLIENT_SELECT)
+    .eq("id", ctx.clientId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data as Client;
+});
 
 export async function assertClientMembership(input: {
   profileClientId: string | null | undefined;

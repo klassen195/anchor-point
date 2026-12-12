@@ -5,11 +5,9 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { getEffectiveAccessProfile } from "@/lib/auth";
 import { assertCapability, requireCapability } from "@/lib/capability-access";
 import { isAdmin } from "@/lib/permissions";
-import {
-  BATTALION_CHIEF_RANK,
-  isShiftBattalionChiefOf,
-  type PersonnelShift,
-} from "@/lib/personnel-types";
+import { isShiftBattalionChiefOf, type PersonnelShift } from "@/lib/personnel-types";
+import { listShiftBattalionChiefIds } from "@/lib/personnel";
+import { listPersonnelRanks } from "@/lib/ranks";
 import {
   isMissingUpcomingTrainingTables,
   supabaseErrorMessage,
@@ -94,6 +92,7 @@ async function assertCanActAtStage(
   }
 
   if (stage === "pending_bc") {
+    const { rows: rankCatalog } = await listPersonnelRanks(await createSupabaseServerClient());
     if (
       isShiftBattalionChiefOf(
         { id: viewer.id, rank: viewer.rank, shift: viewer.shift as PersonnelShift | null },
@@ -101,7 +100,8 @@ async function assertCanActAtStage(
           id: request.applicant_id,
           supervisor_id: request.applicant?.supervisor_id,
           shift: (request.applicant?.shift as PersonnelShift | null) ?? null,
-        }
+        },
+        rankCatalog
       )
     ) {
       return;
@@ -148,7 +148,9 @@ async function requireApplicantCoverage(applicant: {
   supervisor_id: string | null | undefined;
   shift: string | null | undefined;
 }) {
-  const stage = initialStageForApplicant(applicant.rank);
+  const supabase = await createSupabaseServerClient();
+  const { rows: rankCatalog } = await listPersonnelRanks(supabase);
+  const stage = initialStageForApplicant(applicant.rank, rankCatalog);
   if (stage === "pending_ops") return stage;
 
   if (stage === "pending_captain" && !applicant.supervisor_id) {
@@ -161,17 +163,13 @@ async function requireApplicantCoverage(applicant: {
     if (!applicant.shift) {
       throw new Error("You need a shift assignment before requesting training attendance.");
     }
-    const supabase = await createSupabaseServerClient();
-    const { data: bcs, error: bcError } = await supabase
-      .from("profiles")
-      .select("id")
-      .eq("rank", BATTALION_CHIEF_RANK)
-      .eq("shift", applicant.shift)
-      .eq("is_active", true)
-      .neq("id", applicant.id)
-      .limit(1);
+    const { ids: bcIds, error: bcError } = await listShiftBattalionChiefIds(
+      supabase,
+      applicant.shift as PersonnelShift,
+      applicant.id
+    );
     throwIfDbError(bcError);
-    if (!bcs?.length) {
+    if (!bcIds.length) {
       throw new Error(
         "You need a Battalion Chief on your shift before requesting training attendance."
       );
@@ -230,6 +228,7 @@ export async function listTrainingAttendanceRequestsWaitingOnMe(): Promise<
 
   const rows = (data ?? []) as unknown as TrainingAttendanceRequestListItem[];
   if (isAdmin(profile)) return rows;
+  const { rows: rankCatalog } = await listPersonnelRanks(supabase);
 
   return rows.filter((row) => {
     if (row.current_stage === "pending_captain") {
@@ -242,7 +241,8 @@ export async function listTrainingAttendanceRequestsWaitingOnMe(): Promise<
           id: row.applicant_id,
           supervisor_id: row.applicant?.supervisor_id,
           shift: (row.applicant?.shift as PersonnelShift | null) ?? null,
-        }
+        },
+        rankCatalog
       );
     }
     if (row.current_stage === "pending_ops") {

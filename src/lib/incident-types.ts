@@ -92,6 +92,8 @@ export type Incident = {
   id: string;
   name: string;
   incident_type: IncidentType;
+  mission_kind?: string | null;
+  subject_summary?: string;
   status: IncidentStatus;
   location_text: string | null;
   map_center_lng: number;
@@ -186,6 +188,75 @@ export type IncidentMapPolygon = {
 
 export const DEFAULT_POLYGON_FILL_OPACITY = 0.4;
 
+export const INCIDENT_PERSONNEL_ROLES = ["field", "ftl", "ops", "ic", "support", "other"] as const;
+export type IncidentPersonnelRole = (typeof INCIDENT_PERSONNEL_ROLES)[number];
+
+export const INCIDENT_PERSONNEL_ROLE_LABELS: Record<IncidentPersonnelRole, string> = {
+  field: "Field",
+  ftl: "Field team leader",
+  ops: "Operations",
+  ic: "Incident commander",
+  support: "Support",
+  other: "Other",
+};
+
+export const INCIDENT_PERSONNEL_STATUSES = [
+  "assigned",
+  "en_route",
+  "on_scene",
+  "released",
+  "cancelled",
+] as const;
+export type IncidentPersonnelStatus = (typeof INCIDENT_PERSONNEL_STATUSES)[number];
+
+export const INCIDENT_PERSONNEL_STATUS_LABELS: Record<IncidentPersonnelStatus, string> = {
+  assigned: "Assigned",
+  en_route: "En route",
+  on_scene: "On scene",
+  released: "Released",
+  cancelled: "Cancelled",
+};
+
+export type IncidentPersonnel = {
+  id: string;
+  incident_id: string;
+  profile_id: string;
+  callout_recipient_id: string | null;
+  team_id: string | null;
+  role: IncidentPersonnelRole;
+  status: IncidentPersonnelStatus;
+  checked_in_at: string | null;
+  checked_out_at: string | null;
+  eta_minutes: number | null;
+  hours: number | null;
+  mileage: number | null;
+  notes: string;
+  created_at: string;
+  profile?: {
+    id: string;
+    display_name: string | null;
+    first_name: string | null;
+    last_name: string | null;
+    email: string | null;
+  } | null;
+  team?: { id: string; name: string } | null;
+};
+
+export const INCIDENT_PERSONNEL_SELECT =
+  "id, incident_id, profile_id, callout_recipient_id, team_id, role, status, checked_in_at, checked_out_at, eta_minutes, hours, mileage, notes, created_at, profile:profiles!profile_id(id, display_name, first_name, last_name, email), team:teams!team_id(id, name)";
+
+/** Elapsed hours between check-in and check-out, rounded to 0.25. */
+export function incidentPersonnelElapsedHours(
+  row: Pick<IncidentPersonnel, "checked_in_at" | "checked_out_at">,
+  now = new Date()
+) {
+  if (!row.checked_in_at) return null;
+  const start = new Date(row.checked_in_at).getTime();
+  const end = row.checked_out_at ? new Date(row.checked_out_at).getTime() : now.getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
+  return Math.round(((end - start) / 3_600_000) * 4) / 4;
+}
+
 export type IncidentWorkspaceData = {
   incident: Incident;
   orgNodes: IncidentOrgNode[];
@@ -198,7 +269,7 @@ export type IncidentWorkspaceData = {
 };
 
 export const INCIDENT_SELECT =
-  "id, name, incident_type, status, location_text, map_center_lng, map_center_lat, map_zoom, default_work_period_minutes, ic_unit_id, created_by, created_at, updated_at, closed_at";
+  "id, name, incident_type, mission_kind, subject_summary, status, location_text, map_center_lng, map_center_lat, map_zoom, default_work_period_minutes, ic_unit_id, created_by, created_at, updated_at, closed_at";
 
 export const INCIDENT_ORG_NODE_SELECT =
   "id, incident_id, parent_id, node_type, name, sort_order, leader_unit_id, created_at";
@@ -259,7 +330,7 @@ export const ORG_NODE_LEADER_ROLE_LABELS: Record<OrgNodeType, string> = {
   group: "Group Supervisor",
 };
 
-/** Default map center: Coeur d'Alene / Kootenai County area */
+/** Fallback map center (Kootenai County) when the client has no `default_map_lng/lat`. */
 export const DEFAULT_MAP_CENTER = { lng: -116.7805, lat: 47.6777 } as const;
 export const DEFAULT_MAP_ZOOM = 14;
 export const DEFAULT_WORK_PERIOD_MINUTES = 20;

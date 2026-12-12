@@ -38,6 +38,8 @@ type RankFlags = {
   title_only: boolean;
   no_probation: boolean;
   swing_up_eligible: boolean;
+  is_shift_supervisor: boolean;
+  is_entry_rank: boolean;
 };
 
 const EMPTY_FLAGS: RankFlags = {
@@ -45,7 +47,20 @@ const EMPTY_FLAGS: RankFlags = {
   title_only: false,
   no_probation: false,
   swing_up_eligible: false,
+  is_shift_supervisor: false,
+  is_entry_rank: false,
 };
+
+function rankFlags(rank: PersonnelRank): RankFlags {
+  return {
+    has_title: rank.has_title,
+    title_only: rank.title_only,
+    no_probation: rank.no_probation,
+    swing_up_eligible: rank.swing_up_eligible,
+    is_shift_supervisor: Boolean(rank.is_shift_supervisor),
+    is_entry_rank: Boolean(rank.is_entry_rank),
+  };
+}
 
 function RankFlagFields({
   idPrefix,
@@ -106,6 +121,26 @@ function RankFlagFields({
         />
         Swing-up eligible
       </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          id={`${idPrefix}-shift-supervisor`}
+          type="checkbox"
+          checked={flags.is_shift_supervisor}
+          disabled={disabled}
+          onChange={(e) => onChange({ ...flags, is_shift_supervisor: e.target.checked })}
+        />
+        Shift supervisor
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          id={`${idPrefix}-entry-rank`}
+          type="checkbox"
+          checked={flags.is_entry_rank}
+          disabled={disabled}
+          onChange={(e) => onChange({ ...flags, is_entry_rank: e.target.checked })}
+        />
+        Entry rank (uses hire date)
+      </label>
     </div>
   );
 }
@@ -116,6 +151,8 @@ function flagBadges(rank: PersonnelRank) {
   else if (rank.has_title) badges.push("Title");
   if (rank.no_probation) badges.push("No probation");
   if (rank.swing_up_eligible) badges.push("Swing-up");
+  if (rank.is_shift_supervisor) badges.push("Shift supervisor");
+  if (rank.is_entry_rank) badges.push("Entry");
   return badges;
 }
 
@@ -157,7 +194,10 @@ export function CreateRankForm() {
         />
       </div>
       <RankFlagFields idPrefix="new-rank" flags={flags} disabled={pending} onChange={setFlags} />
-      <FieldHint>Flags control title, probation, and swing-up options on personnel files.</FieldHint>
+      <FieldHint>
+        Flags control title, probation, swing-up, shift supervision, and entry-rank behavior on
+        personnel files.
+      </FieldHint>
       {error ? <FieldError>{error}</FieldError> : null}
       <Button type="submit" size="sm" disabled={pending || !name.trim()}>
         {pending ? "Adding…" : "Add rank"}
@@ -171,12 +211,7 @@ function SortableRankRow({ rank }: { rank: PersonnelRank }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(rank.name);
   const [isActive, setIsActive] = useState(rank.is_active);
-  const [flags, setFlags] = useState<RankFlags>({
-    has_title: rank.has_title,
-    title_only: rank.title_only,
-    no_probation: rank.no_probation,
-    swing_up_eligible: rank.swing_up_eligible,
-  });
+  const [flags, setFlags] = useState<RankFlags>(() => rankFlags(rank));
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -192,12 +227,7 @@ function SortableRankRow({ rank }: { rank: PersonnelRank }) {
   function reset() {
     setName(rank.name);
     setIsActive(rank.is_active);
-    setFlags({
-      has_title: rank.has_title,
-      title_only: rank.title_only,
-      no_probation: rank.no_probation,
-      swing_up_eligible: rank.swing_up_eligible,
-    });
+    setFlags(rankFlags(rank));
     setError(null);
     setEditing(false);
   }
@@ -250,12 +280,7 @@ function SortableRankRow({ rank }: { rank: PersonnelRank }) {
             onClick={() => {
               setName(rank.name);
               setIsActive(rank.is_active);
-              setFlags({
-                has_title: rank.has_title,
-                title_only: rank.title_only,
-                no_probation: rank.no_probation,
-                swing_up_eligible: rank.swing_up_eligible,
-              });
+              setFlags(rankFlags(rank));
               setError(null);
               setEditing(true);
             }}

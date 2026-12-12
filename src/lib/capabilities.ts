@@ -12,6 +12,7 @@ export const APP_CAPABILITIES = [
   "access_pdip",
   "access_signage",
   "access_station_supplies",
+  "access_callouts",
   "browse_program_catalog",
   "self_enroll",
   "author_training",
@@ -38,6 +39,7 @@ export const APP_CAPABILITIES = [
   "manage_incidents",
   "view_rope_inventory",
   "manage_rope_inventory",
+  "manage_callouts",
 ] as const;
 
 export type AppCapability = (typeof APP_CAPABILITIES)[number];
@@ -113,6 +115,11 @@ export const capabilityMeta: Record<
     label: "Station Supplies",
     description:
       "Manage the supply catalog and station kiosk devices, and review restock requests from stations.",
+  },
+  access_callouts: {
+    group: "Modules",
+    label: "Callouts",
+    description: "View member callouts and live response boards. Shows Callouts in navigation.",
   },
   browse_program_catalog: {
     group: "Training",
@@ -246,6 +253,11 @@ export const capabilityMeta: Record<
     label: "Manage tech rescue inventory",
     description:
       "Edit tech rescue compartments and bags, loadouts, and move gear to and from the reserve cache.",
+  },
+  manage_callouts: {
+    group: "Assets & operations",
+    label: "Manage callouts",
+    description: "Create and send callouts by SMS/email, close them, and promote responders to an incident.",
   },
 };
 

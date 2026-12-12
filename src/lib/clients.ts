@@ -1,3 +1,5 @@
+import type { OrgProfile, TerminologyDict } from "@/lib/org-profiles";
+
 export const DEFAULT_CLIENT_CODE = "CLIENT1";
 export const DEFAULT_CLIENT_ID = "a0000000-0000-4000-8000-000000000001";
 
@@ -12,7 +14,35 @@ export type Client = {
   logo_file_name?: string | null;
   logo_mime_type?: string | null;
   logo_updated_at?: string | null;
+  org_profile?: OrgProfile;
+  terminology?: TerminologyDict | null;
+  default_map_lng?: number | null;
+  default_map_lat?: number | null;
+  default_map_zoom?: number | null;
+  timezone?: string;
+  agency_display_name?: string | null;
+  onboarding_completed_at?: string | null;
+  onboarding_step?: string;
 };
+
+export const CLIENT_SELECT =
+  "id, code, name, is_active, created_at, updated_at, org_profile, terminology, default_map_lng, default_map_lat, default_map_zoom, timezone, agency_display_name, onboarding_completed_at, onboarding_step";
+
+/** Agency name for exports / ICS forms. */
+export function clientAgencyName(client: Pick<Client, "name" | "agency_display_name"> | null | undefined) {
+  return client?.agency_display_name?.trim() || client?.name?.trim() || "";
+}
+
+/** Client map center as `[lng, lat]` + zoom, or null when unset. */
+export function clientMapDefaults(
+  client: Pick<Client, "default_map_lng" | "default_map_lat" | "default_map_zoom"> | null | undefined
+): { center: [number, number]; zoom: number | null } | null {
+  if (client?.default_map_lng == null || client?.default_map_lat == null) return null;
+  return {
+    center: [client.default_map_lng, client.default_map_lat],
+    zoom: client.default_map_zoom ?? null,
+  };
+}
 
 export const CLIENT_LOGOS_BUCKET = "client-logos";
 

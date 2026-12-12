@@ -53,6 +53,13 @@ export const REPORT_CATALOG: ReportDefinition[] = [
     requiredCapabilities: ["document_training"],
   },
   {
+    id: "volunteer-hours",
+    title: "Volunteer Mission Hours",
+    description: "Mission hours and mileage from incident rosters, totaled by member.",
+    href: "/reports/volunteer-hours",
+    requiredCapabilities: ["manage_incidents"],
+  },
+  {
     id: "lms-progress",
     title: "LMS progress",
     description: "Module enrollment and completion progress across the department.",

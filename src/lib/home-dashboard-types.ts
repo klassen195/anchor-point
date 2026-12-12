@@ -13,6 +13,7 @@ export type HomeWidgetType = (typeof HOME_WIDGET_TYPES)[number];
 export const FLAG_LEVELS = ["unset", "low", "moderate", "high", "very_high", "extreme"] as const;
 export type FlagLevel = (typeof FLAG_LEVELS)[number];
 
+/** Last-resort fallback; client_ops_settings and the client's default map lat/lng take precedence. */
 export const DEFAULT_WEATHER_LOCATION = {
   latitude: 47.677683,
   longitude: -116.780466,

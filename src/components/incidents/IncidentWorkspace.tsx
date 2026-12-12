@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -35,6 +36,7 @@ import {
   type IncidentUnit,
   type IncidentWorkspaceData,
 } from "@/lib/incident-types";
+import { isMissionKind, MISSION_KIND_LABELS } from "@/lib/incident-catalog";
 
 type ApparatusOption = { id: string; label: string; apparatus_type: string | null };
 
@@ -253,7 +255,9 @@ export function IncidentWorkspace({
             {incident.status === "active" ? "Active" : "Closed"}
           </Badge>
           <span className="text-sm text-muted-foreground">
-            {INCIDENT_TYPE_LABELS[incident.incident_type]}
+            {isMissionKind(incident.mission_kind)
+              ? MISSION_KIND_LABELS[incident.mission_kind]
+              : INCIDENT_TYPE_LABELS[incident.incident_type]}
             {incident.location_text ? ` · ${incident.location_text}` : ""}
           </span>
           <span className="text-muted-foreground">·</span>
@@ -283,6 +287,9 @@ export function IncidentWorkspace({
           </label>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link href={`/incidents/${incident.id}/personnel`}>Personnel</Link>
+          </Button>
           {incident.status === "active" ? (
             <Button
               variant="outline"

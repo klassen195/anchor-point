@@ -70,6 +70,7 @@ import {
 } from "@/lib/supabase/errors";
 import { listQualifications } from "@/lib/qualifications";
 import { listTaskbookTypes } from "@/lib/taskbooks";
+import { listPersonnelRanks } from "@/lib/ranks";
 
 export default async function PersonnelDetailPage({
   params,
@@ -92,8 +93,9 @@ export default async function PersonnelDetailPage({
   if (!profile) notFound();
   if (profile.is_platform_operator && !viewer.is_platform_operator) notFound();
 
-  const isSupervisorOfPerson = isPersonnelSupervisorOf(access, profile);
-  if (!canManage && !isSelf && !isPersonnelSupervisorOrMentorOf(access, profile)) {
+  const { rows: rankCatalog } = await listPersonnelRanks(supabase);
+  const isSupervisorOfPerson = isPersonnelSupervisorOf(access, profile, rankCatalog);
+  if (!canManage && !isSelf && !isPersonnelSupervisorOrMentorOf(access, profile, rankCatalog)) {
     redirect(`/personnel/${access.id}`);
   }
 
@@ -217,7 +219,8 @@ export default async function PersonnelDetailPage({
   const rankPromotedOn = effectiveRankPromotedOn(
     profile.rank,
     profile.rank_promoted_on,
-    profile.hire_date
+    profile.hire_date,
+    rankCatalog
   );
   const onProbation = isRankOnProbation(profile.rank, rankPromotedOn);
 
@@ -242,7 +245,7 @@ export default async function PersonnelDetailPage({
           },
         ]
       : []),
-    ...(rankShowsPromotionDate(profile.rank)
+    ...(rankShowsPromotionDate(profile.rank, rankCatalog)
       ? [
           {
             label: "Promoted to this rank",
