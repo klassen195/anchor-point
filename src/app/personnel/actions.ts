@@ -1334,9 +1334,11 @@ export async function deletePersonnelEmsLicense(input: { id: string; profileId: 
   revalidatePersonnel(input.profileId);
 }
 
-async function assertActiveRecognitionAward(awardId: string) {
+async function assertRecognitionAward(awardId: string, options?: { allowInactive?: boolean }) {
   const supabase = await createSupabaseServerClient();
-  const { rows, error } = await listRecognitionAwards(supabase, { activeOnly: true });
+  const { rows, error } = await listRecognitionAwards(supabase, {
+    activeOnly: !options?.allowInactive,
+  });
   if (error) throw new Error(error.message);
   const award = rows.find((row) => row.id === awardId);
   if (!award) throw new Error("Select a valid award.");
@@ -1350,7 +1352,7 @@ export async function createPersonnelRecognition(input: {
   notes?: string;
 }) {
   const admin = await requireAdmin();
-  const supabase = await assertActiveRecognitionAward(input.awardId);
+  const supabase = await assertRecognitionAward(input.awardId);
   const { error } = await supabase.from("personnel_recognitions").insert({
     profile_id: input.profileId,
     award_id: input.awardId,
@@ -1370,7 +1372,7 @@ export async function updatePersonnelRecognition(input: {
   notes?: string;
 }) {
   await requireAdmin();
-  const supabase = await assertActiveRecognitionAward(input.awardId);
+  const supabase = await assertRecognitionAward(input.awardId, { allowInactive: true });
   const { error } = await supabase
     .from("personnel_recognitions")
     .update({

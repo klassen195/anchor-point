@@ -31,6 +31,17 @@ function sortRecognitions(rows: PersonnelRecognition[], catalog: RecognitionAwar
   });
 }
 
+function formCatalogFor(
+  recognition: PersonnelRecognition | undefined,
+  activeAwards: RecognitionAward[],
+  fullCatalog: RecognitionAward[]
+) {
+  if (!recognition) return activeAwards;
+  if (activeAwards.some((a) => a.id === recognition.award_id)) return activeAwards;
+  const current = findRecognitionAward(fullCatalog, recognition.award_id);
+  return current ? [current, ...activeAwards] : activeAwards;
+}
+
 export function PersonnelRecognitionsPanel({
   profileId,
   recognitions,
@@ -64,7 +75,7 @@ export function PersonnelRecognitionsPanel({
               <li key={row.id} className="rounded-lg border p-4">
                 <RecognitionForm
                   profileId={profileId}
-                  awardCatalog={activeAwards}
+                  awardCatalog={formCatalogFor(row, activeAwards, awardCatalog)}
                   initial={row}
                   onDone={() => setEditingId(null)}
                   onCancel={() => setEditingId(null)}
