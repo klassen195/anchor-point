@@ -34,11 +34,11 @@ import { Select } from "@/components/ui/Input";
 const REFRESH_MS = 15_000;
 
 const STATUS_TONE: Record<CalloutResponseStatus, string> = {
-  responding: "border-green-600/40 bg-green-50",
-  acknowledged: "border-sky-600/40 bg-sky-50",
-  unavailable: "border-zinc-400/40 bg-zinc-50",
-  pending: "border-amber-500/40 bg-amber-50",
-  no_response: "border-zinc-300 bg-background",
+  responding: "border-green-700 bg-green-100 text-green-950",
+  acknowledged: "border-sky-700 bg-sky-100 text-sky-950",
+  unavailable: "border-zinc-500 bg-zinc-100 text-zinc-900",
+  pending: "border-amber-600 bg-amber-100 text-amber-950",
+  no_response: "border-zinc-400 bg-zinc-50 text-zinc-900",
 };
 
 const BOARD_ORDER: CalloutResponseStatus[] = [
@@ -291,11 +291,14 @@ export function CalloutBoard({
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {BOARD_ORDER.map((status) => (
-          <div key={status} className={cn("rounded-md border p-3", STATUS_TONE[status])}>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">
+          <div
+            key={status}
+            className={cn("rounded-md border-2 px-3 py-3 shadow-sm", STATUS_TONE[status])}
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-wide opacity-90">
               {CALLOUT_RESPONSE_LABELS[status]}
             </p>
-            <p className="text-2xl font-bold">{counts[status]}</p>
+            <p className="mt-0.5 text-3xl font-bold tabular-nums leading-none">{counts[status]}</p>
           </div>
         ))}
       </div>

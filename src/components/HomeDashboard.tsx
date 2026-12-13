@@ -30,6 +30,7 @@ import {
   GripVertical,
   LayoutDashboard,
   ListChecks,
+  Megaphone,
   Plus,
   ShieldAlert,
   Sun,
@@ -47,7 +48,7 @@ import {
   type HomeWidgetType,
   type WeatherSnapshot,
 } from "@/lib/home-dashboard-types";
-import { formatDate } from "@/lib/dates";
+import { formatDate, formatDateTime } from "@/lib/dates";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -440,6 +441,63 @@ function WidgetBody({
           </li>
         ))}
       </ul>
+    );
+  }
+
+  if (type === "active_callouts") {
+    const rows = payload.data.activeCallouts;
+    if (!rows) return <WidgetEmpty message="Callouts are not loaded." />;
+    if ("error" in rows) return <WidgetError message={rows.error} />;
+    if (rows.length === 0) {
+      return <WidgetEmpty message="No open callouts for you right now." />;
+    }
+    const pendingCount = rows.filter((row) => row.needsResponse).length;
+    return (
+      <div className="space-y-2">
+        {pendingCount > 0 ? (
+          <p className="rounded-md bg-red-50 px-2 py-1.5 text-xs font-semibold text-red-800">
+            {pendingCount} callout{pendingCount === 1 ? "" : "s"} need
+            {pendingCount === 1 ? "s" : ""} your response
+          </p>
+        ) : null}
+        <ul className="space-y-2">
+          {rows.map((row) => (
+            <li key={row.id}>
+              <Link
+                href={`/callouts/${row.id}`}
+                className={cn(
+                  "block rounded-md px-1 py-1.5 hover:bg-muted/50",
+                  row.needsResponse && "bg-red-50/80 hover:bg-red-50"
+                )}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                    <Megaphone
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        row.needsResponse ? "text-red-700" : "text-muted-foreground"
+                      )}
+                    />
+                    <span className="truncate">{row.title}</span>
+                  </span>
+                  <Badge variant={row.needsResponse ? "destructive" : "secondary"}>
+                    {row.responseLabel}
+                  </Badge>
+                </div>
+                <p className="mt-0.5 pl-6 text-xs text-muted-foreground">
+                  {row.urgencyLabel}
+                  {row.etaMinutes != null ? ` · ETA ${row.etaMinutes} min` : ""}
+                  {" · "}
+                  {formatDateTime(row.createdAt)}
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <Button asChild variant="outline" size="sm" className="w-full">
+          <Link href="/callouts">View all callouts</Link>
+        </Button>
+      </div>
     );
   }
 

@@ -285,6 +285,3 @@ export async function promoteToIncident(input: {
   revalidatePath(`/incidents/${incidentId}`);
   return { incidentId, added: Number(added ?? 0) };
 }
-
-/** @deprecated Prefer `@/app/callouts/member-respond-actions` — member respond is separate from manage. */
-export { respondToCalloutAsSelf } from "@/app/callouts/member-respond-actions";

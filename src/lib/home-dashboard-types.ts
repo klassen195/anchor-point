@@ -6,6 +6,7 @@ export const HOME_WIDGET_TYPES = [
   "approvals_queue",
   "open_taskbooks",
   "expiring_credentials",
+  "active_callouts",
 ] as const;
 
 export type HomeWidgetType = (typeof HOME_WIDGET_TYPES)[number];
@@ -55,6 +56,10 @@ export const HOME_WIDGET_CATALOG: Record<HomeWidgetType, Omit<HomeWidgetCatalogI
   expiring_credentials: {
     title: "Expiring certifications",
     description: "Your certifications, EMS licenses, and qualifications due within six months.",
+  },
+  active_callouts: {
+    title: "Callouts",
+    description: "Open callouts you were paged on, with your response status.",
   },
 };
 
@@ -186,6 +191,18 @@ export type FlagMastSnapshot = {
   idahoPosition: FlagMastPosition | null;
 };
 
+export type ActiveCalloutItem = {
+  id: string;
+  title: string;
+  urgency: "routine" | "priority" | "emergency";
+  urgencyLabel: string;
+  responseStatus: "pending" | "acknowledged" | "responding" | "unavailable" | "no_response";
+  responseLabel: string;
+  createdAt: string;
+  etaMinutes: number | null;
+  needsResponse: boolean;
+};
+
 export type HomeDashboardData = {
   weather: WeatherSnapshot | { error: string } | null;
   flag: FlagSnapshot | null;
@@ -194,6 +211,7 @@ export type HomeDashboardData = {
   approvals: ApprovalQueueItem[] | { error: string } | null;
   taskbooks: OpenTaskbookItem[] | { error: string } | null;
   expiringCredentials: ExpiringCredentialItem[] | { error: string } | null;
+  activeCallouts: ActiveCalloutItem[] | { error: string } | null;
 };
 
 export type HomeDashboardPayload = {

@@ -12,10 +12,7 @@ import { listClients } from "@/app/admin/clients/actions";
 import { listViewAsPeople } from "@/app/admin/platform-operators/actions";
 import { MainNav } from "@/components/MainNav";
 import { BreadcrumbNav } from "@/components/BreadcrumbNav";
-import {
-  ActiveCalloutAlert,
-  ActiveCalloutMobileDock,
-} from "@/components/callouts/ActiveCalloutAlert";
+import { ActiveCalloutAlert } from "@/components/callouts/ActiveCalloutAlert";
 import { personnelDisplayName } from "@/lib/personnel-types";
 
 export function AppHeaderFallback() {
@@ -99,9 +96,8 @@ export async function AppHeader() {
           )}
         />
         <BreadcrumbNav />
-        <ActiveCalloutAlert callouts={myActiveCallouts} />
       </header>
-      <ActiveCalloutMobileDock callouts={myActiveCallouts} />
+      <ActiveCalloutAlert callouts={myActiveCallouts} />
     </>
   );
 }

@@ -20,6 +20,7 @@ import {
   DEFAULT_WEATHER_LOCATION,
   HOME_WIDGET_CATALOG,
   parseHomeWidgetTypes,
+  type ActiveCalloutItem,
   type ApparatusOosItem,
   type ApprovalQueueItem,
   type ExpiringCredentialItem,
@@ -30,6 +31,11 @@ import {
   type HomeWidgetType,
   type OpenTaskbookItem,
 } from "@/lib/home-dashboard-types";
+import {
+  CALLOUT_RESPONSE_LABELS,
+  CALLOUT_URGENCY_LABELS,
+} from "@/lib/callouts-types";
+import { loadMyActiveCallouts } from "@/lib/my-active-callouts";
 import { apparatusTypeLabel } from "@/lib/labels";
 import { loadCdcSouthValleysFireDanger } from "@/lib/cdc-fire-danger";
 import { loadNwsFlagAlerts, loadNwsWeather } from "@/lib/nws-weather";
@@ -65,7 +71,14 @@ function availableWidgetTypes(caps: Record<AppCapability, boolean>): HomeWidgetT
   if (caps.approval_tracker) types.push("approvals_queue");
   types.push("open_taskbooks");
   types.push("expiring_credentials");
+  if (caps.access_callouts) types.push("active_callouts");
   return types;
+}
+
+/** Keep callouts visible even when a saved layout predates the widget. */
+function withCalloutsWidget(widgets: HomeWidgetType[], available: HomeWidgetType[]): HomeWidgetType[] {
+  if (!available.includes("active_callouts") || widgets.includes("active_callouts")) return widgets;
+  return ["active_callouts", ...widgets];
 }
 
 function catalogFor(types: HomeWidgetType[]): HomeWidgetCatalogItem[] {
@@ -389,34 +402,49 @@ export async function loadHomeDashboard(input: {
 }): Promise<HomeDashboardPayload> {
   const available = availableWidgetTypes(input.capabilities);
   const { widgets: stored, persisted } = await loadLayout(input.supabase, input.profile.id);
-  const widgets = (stored ?? available).filter((type) => available.includes(type));
+  const widgets = withCalloutsWidget(
+    (stored ?? available).filter((type) => available.includes(type)),
+    available
+  );
 
   const needsWeather = available.includes("weather") || available.includes("fire_danger");
   const settings = needsWeather ? await loadOpsSettings(input.supabase) : null;
 
-  const [weatherAndFlag, flagMast, apparatus, approvals, taskbooks, expiringCredentials] =
-    await Promise.all([
-      needsWeather
-        ? loadWeatherAndFlag(settings)
-        : Promise.resolve({ weather: null, flag: null as FlagSnapshot | null }),
-      available.includes("flag_mast")
-        ? loadFlagMastStatus().catch((err: unknown) => ({
-            error: err instanceof Error ? err.message : "Flag status is unavailable.",
-          }))
-        : Promise.resolve(null),
-      available.includes("apparatus_oos")
-        ? loadApparatusOos(input.supabase)
-        : Promise.resolve(null),
-      available.includes("approvals_queue")
-        ? loadApprovalsQueue(input.supabase, input.profile.id)
-        : Promise.resolve(null),
-      available.includes("open_taskbooks")
-        ? loadOpenTaskbooks(input.supabase, input.profile.id)
-        : Promise.resolve(null),
-      available.includes("expiring_credentials")
-        ? loadExpiringCredentials(input.supabase, input.profile.id)
-        : Promise.resolve(null),
-    ]);
+  const [
+    weatherAndFlag,
+    flagMast,
+    apparatus,
+    approvals,
+    taskbooks,
+    expiringCredentials,
+    activeCallouts,
+  ] = await Promise.all([
+    needsWeather
+      ? loadWeatherAndFlag(settings)
+      : Promise.resolve({ weather: null, flag: null as FlagSnapshot | null }),
+    available.includes("flag_mast")
+      ? loadFlagMastStatus().catch((err: unknown) => ({
+          error: err instanceof Error ? err.message : "Flag status is unavailable.",
+        }))
+      : Promise.resolve(null),
+    available.includes("apparatus_oos")
+      ? loadApparatusOos(input.supabase)
+      : Promise.resolve(null),
+    available.includes("approvals_queue")
+      ? loadApprovalsQueue(input.supabase, input.profile.id)
+      : Promise.resolve(null),
+    available.includes("open_taskbooks")
+      ? loadOpenTaskbooks(input.supabase, input.profile.id)
+      : Promise.resolve(null),
+    available.includes("expiring_credentials")
+      ? loadExpiringCredentials(input.supabase, input.profile.id)
+      : Promise.resolve(null),
+    available.includes("active_callouts")
+      ? loadActiveCalloutsWidget().catch((err: unknown) => ({
+          error: err instanceof Error ? err.message : "Callouts are unavailable.",
+        }))
+      : Promise.resolve(null),
+  ]);
 
   return {
     profileId: input.profile.id,
@@ -433,7 +461,23 @@ export async function loadHomeDashboard(input: {
       approvals,
       taskbooks,
       expiringCredentials,
+      activeCallouts,
     },
   };
+}
+
+async function loadActiveCalloutsWidget(): Promise<ActiveCalloutItem[]> {
+  const rows = await loadMyActiveCallouts();
+  return rows.map((row) => ({
+    id: row.calloutId,
+    title: row.title,
+    urgency: row.urgency,
+    urgencyLabel: CALLOUT_URGENCY_LABELS[row.urgency],
+    responseStatus: row.responseStatus,
+    responseLabel: CALLOUT_RESPONSE_LABELS[row.responseStatus],
+    createdAt: row.createdAt,
+    etaMinutes: row.etaMinutes,
+    needsResponse: row.responseStatus === "pending",
+  }));
 }
 
