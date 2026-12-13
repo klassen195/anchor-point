@@ -64,6 +64,7 @@ import { PersonnelRecognitionsPanel } from "@/components/PersonnelRecognitionsPa
 import { PersonnelLanguagesPanel } from "@/components/PersonnelLanguagesPanel";
 import { PersonnelTaskbooksPanel } from "@/components/PersonnelTaskbooksPanel";
 import type { TaskbookTypeWithPrerequisites } from "@/lib/taskbook-types";
+import type { RecognitionAward } from "@/lib/recognition-awards-types";
 import { PersonnelTrainingPanel } from "@/components/PersonnelTrainingPanel";
 import { PermissionLevelPicker } from "@/components/PermissionLevelPicker";
 import { Button } from "@/components/ui/Button";
@@ -91,6 +92,7 @@ export function PersonnelEditForm({
   taskbookCatalog = [],
   prerequisiteChecks = [],
   recognitions = [],
+  awardCatalog = [],
   languages = [],
   programs,
   allPrograms,
@@ -121,6 +123,7 @@ export function PersonnelEditForm({
   taskbookCatalog?: TaskbookTypeWithPrerequisites[];
   prerequisiteChecks?: PersonnelTaskbookPrerequisiteCheck[];
   recognitions?: PersonnelRecognition[];
+  awardCatalog?: RecognitionAward[];
   languages?: PersonnelLanguage[];
   programs: PersonnelTrainingProgram[];
   allPrograms: { id: string; title: string; status: string }[];
@@ -813,6 +816,7 @@ export function PersonnelEditForm({
             <PersonnelRecognitionsPanel
               profileId={person.id}
               recognitions={recognitions}
+              awardCatalog={awardCatalog}
               canManage
             />
           </CardContent>

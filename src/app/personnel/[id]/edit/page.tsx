@@ -22,6 +22,7 @@ import { LOCATION_SELECT, type Location } from "@/lib/locations-types";
 import { listEmsClearanceLevels } from "@/lib/ems-clearance-levels";
 import { listEmsLevels } from "@/lib/ems-levels";
 import { listPersonnelRanks } from "@/lib/ranks";
+import { listRecognitionAwards } from "@/lib/recognition-awards";
 import { listQualifications } from "@/lib/qualifications";
 import { listTaskbookTypes } from "@/lib/taskbooks";
 import { listPermissionLevels } from "@/lib/permission-levels";
@@ -97,6 +98,7 @@ export default async function PersonnelEditPage({
     { rows: emsLevelCatalog, error: emsCatalogError },
     { rows: emsClearanceCatalog, error: emsClearanceCatalogError },
     { rows: rankCatalog, error: rankCatalogError },
+    { rows: awardCatalog, error: awardCatalogError },
     { rows: permissionLevels, error: permissionLevelsError },
   ] = await Promise.all([
     supabase
@@ -139,6 +141,7 @@ export default async function PersonnelEditPage({
     listEmsLevels(supabase, { activeOnly: true }),
     listEmsClearanceLevels(supabase, { activeOnly: true }),
     listPersonnelRanks(supabase, { activeOnly: true }),
+    listRecognitionAwards(supabase),
     listPermissionLevels(supabase),
   ]);
 
@@ -179,6 +182,7 @@ export default async function PersonnelEditPage({
   if (emsCatalogError) throw new Error(emsCatalogError.message);
   if (emsClearanceCatalogError) throw new Error(emsClearanceCatalogError.message);
   if (rankCatalogError) throw new Error(rankCatalogError.message);
+  if (awardCatalogError) throw new Error(awardCatalogError.message);
   if (permissionLevelsError) throw new Error(permissionLevelsError.message);
 
   const { data: allPrograms } = asAdmin
@@ -239,6 +243,7 @@ export default async function PersonnelEditPage({
         taskbookCatalog={taskbookCatalog}
         prerequisiteChecks={prerequisiteChecks}
         recognitions={recognitions}
+        awardCatalog={awardCatalog}
         languages={languages}
         programs={programs}
         allPrograms={allPrograms ?? []}
