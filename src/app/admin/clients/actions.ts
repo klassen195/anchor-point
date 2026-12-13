@@ -5,10 +5,20 @@ import { requirePlatformAdmin } from "@/lib/auth";
 import { CLIENT_SELECT, normalizeClientCode, type Client } from "@/lib/clients";
 import {
   isOrgProfile,
+  isSarOrgProfile,
+  orgProfileUsesShifts,
+  type AdminInviteDraft,
   type OrgProfile,
   type SeedRankDraft,
   type SeedTeamDraft,
 } from "@/lib/org-profiles";
+import { normalizeAuthEmail } from "@/lib/auth-messages";
+import { composePersonnelDisplayName } from "@/lib/personnel-types";
+import {
+  generateTemporaryPassword,
+  withMustChangePassword,
+} from "@/lib/auth-password";
+import { replaceProfilePermissionLevels } from "@/lib/permission-levels";
 import {
   isClientModuleKey,
   masterModuleKeys,
@@ -202,6 +212,100 @@ async function replaceSeededRanks(clientId: string, ranks: SeedRankDraft[]) {
   if (error) throw new Error(supabaseErrorMessage(error));
 }
 
+export type CreateClientAdminInvite = {
+  profileId: string;
+  email: string;
+  temporaryPassword: string;
+};
+
+export type CreateClientResult = {
+  client: Client;
+  adminInvite: CreateClientAdminInvite | null;
+};
+
+async function inviteClientAdmin(input: {
+  clientId: string;
+  orgProfile: OrgProfile;
+  invite: AdminInviteDraft;
+}): Promise<CreateClientAdminInvite> {
+  const email = normalizeAuthEmail(input.invite.email);
+  if (!email || !email.includes("@")) throw new Error("Enter a valid admin email address.");
+
+  const firstName = input.invite.firstName.trim() || null;
+  const lastName = input.invite.lastName.trim() || null;
+  const displayName = composePersonnelDisplayName(firstName, lastName);
+  const admin = createSupabaseServiceClient();
+
+  const adminLevelName = isSarOrgProfile(input.orgProfile) ? "Team Lead" : "Captain";
+  const { data: level, error: levelError } = await admin
+    .from("permission_levels")
+    .select("id")
+    .eq("client_id", input.clientId)
+    .eq("name", adminLevelName)
+    .maybeSingle();
+  if (levelError) throw new Error(supabaseErrorMessage(levelError));
+  if (!level?.id) {
+    throw new Error(`Could not find the ${adminLevelName} permission level for this client.`);
+  }
+
+  const userMetadata = {
+    client_id: input.clientId,
+    ...(firstName || lastName || displayName
+      ? {
+          first_name: firstName,
+          last_name: lastName,
+          display_name: displayName,
+        }
+      : {}),
+  };
+
+  const temporaryPassword = generateTemporaryPassword();
+  const { data, error } = await admin.auth.admin.createUser({
+    email,
+    password: temporaryPassword,
+    email_confirm: true,
+    app_metadata: withMustChangePassword({ client_id: input.clientId }, true),
+    user_metadata: userMetadata,
+  });
+
+  if (error) {
+    if (/already|registered|exists/i.test(error.message)) {
+      throw new Error("A user with that admin email already exists.");
+    }
+    throw new Error(error.message?.trim() || "Could not create the department admin account.");
+  }
+  if (!data.user) throw new Error("Could not create the department admin account.");
+
+  const userId = data.user.id;
+  const profileFields = {
+    display_name: displayName,
+    first_name: firstName,
+    last_name: lastName,
+    email,
+    client_id: input.clientId,
+    is_admin: true,
+    is_active: true,
+    invited_at: new Date().toISOString(),
+  };
+
+  const { error: updateError } = await admin.from("profiles").update(profileFields).eq("id", userId);
+  if (updateError) {
+    const { error: upsertError } = await admin.from("profiles").upsert(
+      { id: userId, ...profileFields },
+      { onConflict: "id" }
+    );
+    if (upsertError) throw new Error(supabaseErrorMessage(upsertError));
+  }
+
+  await replaceProfilePermissionLevels(admin, {
+    profileId: userId,
+    clientId: input.clientId,
+    permissionLevelIds: [level.id],
+  });
+
+  return { profileId: userId, email, temporaryPassword };
+}
+
 export async function createClient(input: {
   code: string;
   name: string;
@@ -209,7 +313,8 @@ export async function createClient(input: {
   agencyDisplayName?: string;
   teams?: SeedTeamDraft[];
   ranks?: SeedRankDraft[];
-}): Promise<Client> {
+  adminInvite?: AdminInviteDraft | null;
+}): Promise<CreateClientResult> {
   await requirePlatformAdmin();
   const code = normalizeClientCode(input.code);
   const name = input.name.trim();
@@ -221,8 +326,13 @@ export async function createClient(input: {
   const orgProfile: OrgProfile = isOrgProfile(input.orgProfile) ? input.orgProfile : "fire_career";
   const teams = normalizeSeedTeams(input.teams);
   const ranks = normalizeSeedRanks(input.ranks);
-  if (orgProfile === "sar_volunteer" && teams && teams.length === 0) {
+  if (isSarOrgProfile(orgProfile) && teams && teams.length === 0) {
     throw new Error("Add at least one team, or remove the empty rows.");
+  }
+  const adminEmail = normalizeAuthEmail(input.adminInvite?.email ?? "");
+  const hasAdminInvite = Boolean(adminEmail);
+  if (hasAdminInvite && !adminEmail.includes("@")) {
+    throw new Error("Enter a valid admin email address.");
   }
 
   const admin = createSupabaseServiceClient();
@@ -247,15 +357,26 @@ export async function createClient(input: {
   if (seedError) throw new Error(seedError.message);
 
   // Apply wizard customizations over the profile defaults.
-  // SAR orgs do not use platoon shifts — never seed shift-supervisor ranks.
+  // Orgs without platoon shifts never keep shift-supervisor / swing-up flags.
   if (ranks) {
-    const ranksForProfile =
-      orgProfile === "sar_volunteer"
-        ? ranks.map((row) => ({ ...row, is_shift_supervisor: false, swing_up_eligible: false }))
-        : ranks;
+    const ranksForProfile = orgProfileUsesShifts(orgProfile)
+      ? ranks
+      : ranks.map((row) => ({ ...row, is_shift_supervisor: false, swing_up_eligible: false }));
     await replaceSeededRanks(data.id, ranksForProfile);
   }
-  if (orgProfile === "sar_volunteer" && teams) await replaceSeededTeams(data.id, teams);
+  if (isSarOrgProfile(orgProfile) && teams) await replaceSeededTeams(data.id, teams);
+
+  const adminInvite = hasAdminInvite
+    ? await inviteClientAdmin({
+        clientId: data.id,
+        orgProfile,
+        invite: {
+          email: adminEmail,
+          firstName: input.adminInvite?.firstName ?? "",
+          lastName: input.adminInvite?.lastName ?? "",
+        },
+      })
+    : null;
 
   const { data: created, error: createdError } = await admin
     .from("clients")
@@ -265,7 +386,7 @@ export async function createClient(input: {
   if (createdError) throw new Error(supabaseErrorMessage(createdError));
 
   revalidateClients();
-  return created as Client;
+  return { client: created as Client, adminInvite };
 }
 
 function parseOptionalNumber(value: string | number | null | undefined, label: string) {

@@ -4,10 +4,18 @@ import { loadClientModules } from "@/lib/client-modules-server";
 import { CLIENT_MODULES, type ClientModuleKey } from "@/lib/client-modules";
 import { getClientLogoSignedUrl } from "@/lib/client-logo";
 import { loadUserNavPinnedModuleKeys } from "@/lib/nav-preferences-server";
+import {
+  countPendingMyCallouts,
+  loadMyActiveCallouts,
+} from "@/lib/my-active-callouts";
 import { listClients } from "@/app/admin/clients/actions";
 import { listViewAsPeople } from "@/app/admin/platform-operators/actions";
 import { MainNav } from "@/components/MainNav";
 import { BreadcrumbNav } from "@/components/BreadcrumbNav";
+import {
+  ActiveCalloutAlert,
+  ActiveCalloutMobileDock,
+} from "@/components/callouts/ActiveCalloutAlert";
 import { personnelDisplayName } from "@/lib/personnel-types";
 
 export function AppHeaderFallback() {
@@ -57,32 +65,43 @@ export async function AppHeader() {
       ? await loadUserNavPinnedModuleKeys(profile.id)
       : null;
 
+  const myActiveCallouts =
+    profile && !mustChangePassword && capabilities?.access_callouts
+      ? await loadMyActiveCallouts()
+      : [];
+  const pendingCalloutCount = countPendingMyCallouts(myActiveCallouts);
+
   return (
-    <header className="sticky top-0 z-[100] w-full overflow-visible bg-background shadow-sm">
-      <MainNav
-        profile={profile}
-        mustChangePassword={mustChangePassword}
-        actingClientId={ctx.kind === "authenticated" ? ctx.clientId : null}
-        actingClients={actingClients}
-        viewAsPeople={viewAsPeople}
-        viewAsProfileId={viewAsProfile?.id ?? null}
-        viewAsLabel={viewAsProfile ? personnelDisplayName(viewAsProfile) : null}
-        departmentLogoUrl={departmentLogoUrl}
-        moduleOrder={moduleOrder}
-        enabledModules={enabledModules}
-        pinnedModuleKeys={pinnedModuleKeys}
-        canTogglePlatformMode={isPlatformOperatorEligible && !mustChangePassword}
-        isPlatformMode={isPlatformAdmin}
-        showAdmin={Boolean(
-          profile?.is_admin ||
-            capabilities?.manage_users ||
-            capabilities?.manage_locations ||
-            capabilities?.manage_vehicle_check_templates ||
-            capabilities?.manage_quiz_banks ||
-            capabilities?.manage_assets
-        )}
-      />
-      <BreadcrumbNav />
-    </header>
+    <>
+      <header className="sticky top-0 z-[100] w-full overflow-visible bg-background shadow-sm">
+        <MainNav
+          profile={profile}
+          mustChangePassword={mustChangePassword}
+          actingClientId={ctx.kind === "authenticated" ? ctx.clientId : null}
+          actingClients={actingClients}
+          viewAsPeople={viewAsPeople}
+          viewAsProfileId={viewAsProfile?.id ?? null}
+          viewAsLabel={viewAsProfile ? personnelDisplayName(viewAsProfile) : null}
+          departmentLogoUrl={departmentLogoUrl}
+          moduleOrder={moduleOrder}
+          enabledModules={enabledModules}
+          pinnedModuleKeys={pinnedModuleKeys}
+          pendingCalloutCount={pendingCalloutCount}
+          canTogglePlatformMode={isPlatformOperatorEligible && !mustChangePassword}
+          isPlatformMode={isPlatformAdmin}
+          showAdmin={Boolean(
+            profile?.is_admin ||
+              capabilities?.manage_users ||
+              capabilities?.manage_locations ||
+              capabilities?.manage_vehicle_check_templates ||
+              capabilities?.manage_quiz_banks ||
+              capabilities?.manage_assets
+          )}
+        />
+        <BreadcrumbNav />
+        <ActiveCalloutAlert callouts={myActiveCallouts} />
+      </header>
+      <ActiveCalloutMobileDock callouts={myActiveCallouts} />
+    </>
   );
 }

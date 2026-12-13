@@ -16,7 +16,10 @@ import {
   ORG_PROFILES,
   defaultRanksForProfile,
   defaultTeamsForProfile,
+  isSarOrgProfile,
   orgProfileLabel,
+  orgProfileShortLabel,
+  orgProfileUsesShifts,
   type OrgProfile,
   type SeedRankDraft,
   type SeedTeamDraft,
@@ -27,11 +30,13 @@ import { Button } from "@/components/ui/Button";
 import { FieldError, FieldHint, FieldLabel } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
+import type { CreateClientAdminInvite } from "@/app/admin/clients/actions";
 
-type WizardStep = "profile" | "identity" | "structure" | "review" | "settings";
+type WizardStep = "profile" | "admins" | "identity" | "structure" | "review" | "settings";
 
 const WIZARD_STEPS: { key: WizardStep; label: string }[] = [
   { key: "profile", label: "Org profile" },
+  { key: "admins", label: "Admin invite" },
   { key: "identity", label: "Identity" },
   { key: "structure", label: "Structure" },
   { key: "review", label: "Create" },
@@ -42,14 +47,26 @@ const PROFILE_SEED_NOTES: Record<OrgProfile, string[]> = {
   fire_career: [
     "Permission levels: Recruit, Firefighter, Captain",
     "Fire taskbook pack and incident catalogs",
-    "Core modules on; Policy Tracker, PDIP, Signage, Station Supplies, Callouts off by default",
-    "Customize ranks on the next step",
+    "Platoon shifts on; Policy Tracker, PDIP, Signage, Station Supplies, Callouts off",
+    "Customize ranks later in the wizard",
+  ],
+  fire_combination: [
+    "Permission levels: Recruit, Firefighter, Captain",
+    "Fire taskbook pack and incident catalogs",
+    "Platoon shifts on for career staff; same core modules as career fire",
+    "Customize ranks later in the wizard",
+  ],
+  fire_volunteer: [
+    "Permission levels: Recruit, Firefighter, Captain",
+    "Fire taskbook pack and incident catalogs",
+    "Shift exchange/plan off by default; fleet stays available",
+    "Customize ranks later in the wizard",
   ],
   sar_volunteer: [
     "Permission levels: Applicant, Member, Team Lead (with Callouts)",
     "SAR taskbook pack and mission catalogs",
     "Callouts on; shift/fleet and Policy Tracker off by default",
-    "Customize teams and ranks on the next step",
+    "Customize teams and ranks later in the wizard",
   ],
 };
 
@@ -64,16 +81,16 @@ function emptyRank(profile: OrgProfile): SeedRankDraft {
     is_entry_rank: false,
     has_title: false,
     title_only: false,
-    no_probation: profile === "sar_volunteer",
-    swing_up_eligible: profile === "fire_career",
+    no_probation: isSarOrgProfile(profile) || profile === "fire_volunteer",
+    swing_up_eligible: orgProfileUsesShifts(profile),
   };
 }
 
 function OrgProfileBadge({ profile }: { profile: OrgProfile | undefined }) {
   const value = profile ?? "fire_career";
   return (
-    <Badge variant={value === "sar_volunteer" ? "default" : "secondary"} className="text-[10px]">
-      {value === "sar_volunteer" ? "SAR" : "Fire"}
+    <Badge variant={isSarOrgProfile(value) ? "default" : "secondary"} className="text-[10px]">
+      {orgProfileShortLabel(value)}
     </Badge>
   );
 }
@@ -191,14 +208,20 @@ function CreateClientWizard() {
   const router = useRouter();
   const [step, setStep] = useState<WizardStep>("profile");
   const [orgProfile, setOrgProfile] = useState<OrgProfile>("fire_career");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminFirstName, setAdminFirstName] = useState("");
+  const [adminLastName, setAdminLastName] = useState("");
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [agencyName, setAgencyName] = useState("");
   const [teams, setTeams] = useState<SeedTeamDraft[]>(() => defaultTeamsForProfile("fire_career"));
   const [ranks, setRanks] = useState<SeedRankDraft[]>(() => defaultRanksForProfile("fire_career"));
   const [created, setCreated] = useState<Client | null>(null);
+  const [adminInvite, setAdminInvite] = useState<CreateClientAdminInvite | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const usesShifts = orgProfileUsesShifts(orgProfile);
+  const isSar = isSarOrgProfile(orgProfile);
 
   function selectProfile(profile: OrgProfile) {
     setOrgProfile(profile);
@@ -209,13 +232,34 @@ function CreateClientWizard() {
   function reset() {
     setStep("profile");
     setOrgProfile("fire_career");
+    setAdminEmail("");
+    setAdminFirstName("");
+    setAdminLastName("");
     setCode("");
     setName("");
     setAgencyName("");
     setTeams(defaultTeamsForProfile("fire_career"));
     setRanks(defaultRanksForProfile("fire_career"));
     setCreated(null);
+    setAdminInvite(null);
     setError(null);
+  }
+
+  function validateAdminInvite(): string | null {
+    const email = adminEmail.trim().toLowerCase();
+    if (!email) return null;
+    if (!email.includes("@")) return "Enter a valid admin email address.";
+    return null;
+  }
+
+  function adminInvitePayload() {
+    const email = adminEmail.trim();
+    if (!email) return null;
+    return {
+      email,
+      firstName: adminFirstName,
+      lastName: adminLastName,
+    };
   }
 
   function validateStructure(): string | null {
@@ -224,7 +268,7 @@ function CreateClientWizard() {
     if (new Set(rankNames.map((value) => value.toLowerCase())).size !== rankNames.length) {
       return "Rank names must be unique.";
     }
-    if (orgProfile === "sar_volunteer") {
+    if (isSar) {
       const teamNames = teams.map((row) => row.name.trim()).filter(Boolean);
       if (teamNames.length === 0) return "Add at least one team.";
       if (new Set(teamNames.map((value) => value.toLowerCase())).size !== teamNames.length) {
@@ -236,6 +280,12 @@ function CreateClientWizard() {
 
   async function onCreate() {
     setError(null);
+    const adminError = validateAdminInvite();
+    if (adminError) {
+      setError(adminError);
+      setStep("admins");
+      return;
+    }
     const structureError = validateStructure();
     if (structureError) {
       setError(structureError);
@@ -244,16 +294,17 @@ function CreateClientWizard() {
     }
     setLoading(true);
     try {
-      const client = await createClient({
+      const result = await createClient({
         code,
         name,
         orgProfile,
         agencyDisplayName: agencyName,
         ranks: ranks.filter((row) => row.name.trim()),
-        teams:
-          orgProfile === "sar_volunteer" ? teams.filter((row) => row.name.trim()) : undefined,
+        teams: isSar ? teams.filter((row) => row.name.trim()) : undefined,
+        adminInvite: adminInvitePayload(),
       });
-      setCreated(client);
+      setCreated(result.client);
+      setAdminInvite(result.adminInvite);
       setStep("settings");
       router.refresh();
     } catch (err) {
@@ -272,9 +323,8 @@ function CreateClientWizard() {
       <CardHeader>
         <CardTitle>Onboard a client</CardTitle>
         <CardDescription>
-          Pick an org profile, set identity, then customize starter teams and ranks before creating
-          the tenant. Permission levels, taskbooks, modules, and catalogs still seed from the
-          profile.
+          Pick an org profile, invite the first department admin, then set identity and customize
+          starter teams and ranks before creating the tenant.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -315,10 +365,81 @@ function CreateClientWizard() {
                 </button>
               ))}
             </div>
-            <Button type="button" onClick={() => setStep("identity")}>
+            <Button type="button" onClick={() => setStep("admins")}>
               Next
             </Button>
           </div>
+        ) : null}
+
+        {step === "admins" ? (
+          <form
+            className="grid gap-4 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const adminError = validateAdminInvite();
+              if (adminError) {
+                setError(adminError);
+                return;
+              }
+              setError(null);
+              setStep("identity");
+            }}
+          >
+            <div className="space-y-1.5 sm:col-span-2">
+              <FieldLabel htmlFor="admin-email">Department admin email (optional)</FieldLabel>
+              <Input
+                id="admin-email"
+                type="email"
+                value={adminEmail}
+                onChange={(e) => setAdminEmail(e.target.value)}
+                placeholder="chief@example.org"
+              />
+              <FieldHint>
+                Optional. Skip if you are setting the department up yourself. When provided, creates
+                an admin account with a temporary password at create time.
+              </FieldHint>
+            </div>
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="admin-first-name">First name (optional)</FieldLabel>
+              <Input
+                id="admin-first-name"
+                value={adminFirstName}
+                onChange={(e) => setAdminFirstName(e.target.value)}
+                disabled={!adminEmail.trim()}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="admin-last-name">Last name (optional)</FieldLabel>
+              <Input
+                id="admin-last-name"
+                value={adminLastName}
+                onChange={(e) => setAdminLastName(e.target.value)}
+                disabled={!adminEmail.trim()}
+              />
+            </div>
+            {error ? <FieldError className="sm:col-span-2">{error}</FieldError> : null}
+            <div className="flex flex-wrap gap-2 sm:col-span-2">
+              <Button type="button" variant="outline" onClick={() => setStep("profile")}>
+                Back
+              </Button>
+              <Button type="submit">{adminEmail.trim() ? "Next" : "Skip for now"}</Button>
+              {adminEmail.trim() ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setAdminEmail("");
+                    setAdminFirstName("");
+                    setAdminLastName("");
+                    setError(null);
+                    setStep("identity");
+                  }}
+                >
+                  Skip invite
+                </Button>
+              ) : null}
+            </div>
+          </form>
         ) : null}
 
         {step === "identity" ? (
@@ -336,7 +457,7 @@ function CreateClientWizard() {
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder={orgProfile === "sar_volunteer" ? "COUNTYSAR" : "ACMEFD"}
+                placeholder={isSar ? "COUNTYSAR" : "ACMEFD"}
                 className="uppercase tracking-wide"
               />
             </div>
@@ -347,9 +468,7 @@ function CreateClientWizard() {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={
-                  orgProfile === "sar_volunteer" ? "County Search & Rescue" : "Acme Fire Department"
-                }
+                placeholder={isSar ? "County Search & Rescue" : "Acme Fire Department"}
               />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
@@ -362,7 +481,7 @@ function CreateClientWizard() {
               />
             </div>
             <div className="flex gap-2 sm:col-span-2">
-              <Button type="button" variant="outline" onClick={() => setStep("profile")}>
+              <Button type="button" variant="outline" onClick={() => setStep("admins")}>
                 Back
               </Button>
               <Button type="submit">Next</Button>
@@ -372,7 +491,7 @@ function CreateClientWizard() {
 
         {step === "structure" ? (
           <div className="space-y-6">
-            {orgProfile === "sar_volunteer" ? (
+            {isSar ? (
               <div className="space-y-3">
                 <div>
                   <h3 className="text-sm font-medium">Teams</h3>
@@ -450,9 +569,11 @@ function CreateClientWizard() {
               <div>
                 <h3 className="text-sm font-medium">Ranks / roles</h3>
                 <FieldHint>
-                  {orgProfile === "sar_volunteer"
+                  {isSar
                     ? "Edit the starter role catalog. Mark one entry role for new members."
-                    : "Edit the starter catalog. Mark one entry rank and any shift supervisors used for coverage."}
+                    : usesShifts
+                      ? "Edit the starter catalog. Mark one entry rank and any shift supervisors used for coverage."
+                      : "Edit the starter catalog. Mark one entry rank for new members."}
                 </FieldHint>
               </div>
               <ul className="space-y-3">
@@ -500,7 +621,7 @@ function CreateClientWizard() {
                         />
                         Entry rank
                       </label>
-                      {orgProfile === "fire_career" ? (
+                      {usesShifts ? (
                         <>
                           <label className="flex items-center gap-2">
                             <input
@@ -594,7 +715,20 @@ function CreateClientWizard() {
               <dd>{name}</dd>
               <dt className="text-muted-foreground">Agency name</dt>
               <dd>{agencyName.trim() || name}</dd>
-              {orgProfile === "sar_volunteer" ? (
+              <dt className="text-muted-foreground">Admin invite</dt>
+              <dd>
+                {adminEmail.trim()
+                  ? `${adminEmail.trim().toLowerCase()}${
+                      adminFirstName.trim() || adminLastName.trim()
+                        ? ` (${[adminFirstName, adminLastName]
+                            .map((v) => v.trim())
+                            .filter(Boolean)
+                            .join(" ")})`
+                        : ""
+                    }`
+                  : "Skipped — set up yourself"}
+              </dd>
+              {isSar ? (
                 <>
                   <dt className="text-muted-foreground">Teams</dt>
                   <dd>{namedTeams.map((team) => team.name).join(", ") || "—"}</dd>
@@ -632,6 +766,16 @@ function CreateClientWizard() {
               data was seeded for the {orgProfileLabel(created.org_profile ?? orgProfile)} profile.
               Set ops defaults now, or finish later from the client list.
             </p>
+            {adminInvite ? (
+              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                <p className="font-medium">Department admin temporary password</p>
+                <p className="mt-1 text-muted-foreground">
+                  Give this to <span className="font-medium text-foreground">{adminInvite.email}</span>.
+                  They must change it on first sign-in. It is shown only once.
+                </p>
+                <p className="mt-2 font-mono text-base tracking-wide">{adminInvite.temporaryPassword}</p>
+              </div>
+            ) : null}
             <ClientOpsSettingsForm
               client={created}
               submitLabel="Save and finish onboarding"

@@ -12,7 +12,6 @@ import {
   CALLOUT_URGENCY_LABELS,
   calloutRespondPath,
   isCalloutUrgency,
-  isMemberResponseChoice,
   type Callout,
   type CalloutUrgency,
 } from "@/lib/callouts-types";
@@ -34,6 +33,7 @@ export type CalloutFormInput = {
 };
 
 function revalidateCallouts(calloutId?: string) {
+  revalidatePath("/", "layout");
   revalidatePath("/callouts");
   if (calloutId) revalidatePath(`/callouts/${calloutId}`);
 }
@@ -286,33 +286,5 @@ export async function promoteToIncident(input: {
   return { incidentId, added: Number(added ?? 0) };
 }
 
-/** Signed-in member responding from the board (same choices as the SMS link). */
-export async function respondToCalloutAsSelf(input: {
-  calloutId: string;
-  status: string;
-  etaMinutes?: number | null;
-  note?: string;
-}) {
-  const profile = await assertCapability("access_callouts");
-  if (!isMemberResponseChoice(input.status)) throw new Error("Choose a response.");
-  const eta =
-    input.status === "responding" && input.etaMinutes != null && Number.isFinite(input.etaMinutes)
-      ? Math.max(0, Math.round(input.etaMinutes))
-      : null;
-
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("callout_recipients")
-    .update({
-      response_status: input.status,
-      eta_minutes: eta,
-      response_note: input.note?.trim().slice(0, 500) ?? "",
-      responded_at: new Date().toISOString(),
-    })
-    .eq("callout_id", input.calloutId)
-    .eq("profile_id", profile.id)
-    .select("id");
-  if (error) throw new Error(supabaseErrorMessage(error));
-  if (!data?.length) throw new Error("You were not paged on this callout.");
-  revalidateCallouts(input.calloutId);
-}
+/** @deprecated Prefer `@/app/callouts/member-respond-actions` — member respond is separate from manage. */
+export { respondToCalloutAsSelf } from "@/app/callouts/member-respond-actions";

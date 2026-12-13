@@ -7,7 +7,6 @@ import {
   closeCallout,
   promoteToIncident,
   reopenCallout,
-  respondToCalloutAsSelf,
   sendCallout,
 } from "@/app/callouts/actions";
 import {
@@ -19,18 +18,18 @@ import {
   type Callout,
   type CalloutRecipient,
   type CalloutResponseStatus,
-  type MemberResponseChoice,
   type MessageDelivery,
 } from "@/lib/callouts-types";
 import { MISSION_KIND_LABELS, MISSION_KINDS } from "@/lib/incident-catalog";
 import { personnelDisplayName } from "@/lib/personnel-types";
 import { formatClockTime, formatDateTime } from "@/lib/dates";
 import { cn } from "@/lib/cn";
+import { CalloutRespondControls } from "@/components/callouts/CalloutRespondControls";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { FieldError, FieldLabel } from "@/components/ui/Field";
-import { Input, Select } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Input";
 
 const REFRESH_MS = 15_000;
 
@@ -66,56 +65,21 @@ function etaLabel(row: CalloutRecipient) {
 }
 
 function SelfResponse({ calloutId, mine }: { calloutId: string; mine: CalloutRecipient }) {
-  const router = useRouter();
-  const [eta, setEta] = useState(mine.eta_minutes?.toString() ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-
-  function respond(status: MemberResponseChoice) {
-    setError(null);
-    startTransition(async () => {
-      try {
-        await respondToCalloutAsSelf({
-          calloutId,
-          status,
-          etaMinutes: status === "responding" && eta ? Number(eta) : null,
-        });
-        router.refresh();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to respond");
-      }
-    });
-  }
-
   return (
-    <Card>
+    <Card className="border-2 border-primary/40">
       <CardHeader className="pb-2">
         <CardTitle className="text-base">
           Your response: {CALLOUT_RESPONSE_LABELS[mine.response_status]}
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-wrap items-end gap-2">
-        <div className="w-28 space-y-1">
-          <FieldLabel htmlFor="self-eta">ETA (min)</FieldLabel>
-          <Input
-            id="self-eta"
-            type="number"
-            min={0}
-            value={eta}
-            disabled={pending}
-            onChange={(e) => setEta(e.target.value)}
-          />
-        </div>
-        <Button size="sm" disabled={pending} onClick={() => respond("responding")}>
-          Responding
-        </Button>
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => respond("acknowledged")}>
-          Acknowledge
-        </Button>
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => respond("unavailable")}>
-          Unavailable
-        </Button>
-        {error ? <FieldError className="w-full">{error}</FieldError> : null}
+      <CardContent>
+        <CalloutRespondControls
+          calloutId={calloutId}
+          responseStatus={mine.response_status}
+          etaMinutes={mine.eta_minutes}
+          tone="onLight"
+          size="banner"
+        />
       </CardContent>
     </Card>
   );

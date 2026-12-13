@@ -27,6 +27,7 @@ import { listQualifications } from "@/lib/qualifications";
 import { listTaskbookTypes } from "@/lib/taskbooks";
 import { listPermissionLevels } from "@/lib/permission-levels";
 import { loadCurrentClient } from "@/lib/clients-server";
+import { orgProfileUsesShifts } from "@/lib/org-profiles";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   isMissingEmsLevelsTable,
@@ -65,7 +66,7 @@ export default async function PersonnelEditPage({
 
   const supabase = await createSupabaseServerClient();
   const client = await loadCurrentClient();
-  const usesShifts = client?.org_profile !== "sar_volunteer";
+  const usesShifts = orgProfileUsesShifts(client?.org_profile);
   const pdipEnabled = await currentUserHasCapability("access_pdip");
   const canVerifyLanguages = await currentUserHasCapability("verify_personnel_languages");
 

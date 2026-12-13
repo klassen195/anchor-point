@@ -11,6 +11,7 @@ import {
 import { MISSION_KIND_LABELS, MISSION_KINDS } from "@/lib/incident-catalog";
 import { clientMapDefaults } from "@/lib/clients";
 import { loadCurrentClient } from "@/lib/clients-server";
+import { isSarOrgProfile } from "@/lib/org-profiles";
 import { Button } from "@/components/ui/Button";
 import { FieldHint, FieldLabel } from "@/components/ui/Field";
 import { Input, Select } from "@/components/ui/Input";
@@ -18,7 +19,7 @@ import { Input, Select } from "@/components/ui/Input";
 export default async function NewIncidentPage() {
   await requireCapability("manage_incidents");
   const client = await loadCurrentClient();
-  const isSar = client?.org_profile === "sar_volunteer";
+  const isSar = isSarOrgProfile(client?.org_profile);
   const mapDefaults = clientMapDefaults(client);
   const centerLng = mapDefaults?.center[0] ?? DEFAULT_MAP_CENTER.lng;
   const centerLat = mapDefaults?.center[1] ?? DEFAULT_MAP_CENTER.lat;

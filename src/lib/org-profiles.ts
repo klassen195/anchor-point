@@ -1,19 +1,51 @@
 import type { ClientModuleKey } from "@/lib/client-modules";
 
-export const ORG_PROFILES = ["fire_career", "sar_volunteer"] as const;
+export const ORG_PROFILES = [
+  "fire_career",
+  "fire_combination",
+  "fire_volunteer",
+  "sar_volunteer",
+] as const;
 export type OrgProfile = (typeof ORG_PROFILES)[number];
 
 export function isOrgProfile(value: string | null | undefined): value is OrgProfile {
   return Boolean(value && (ORG_PROFILES as readonly string[]).includes(value));
 }
 
+export function isSarOrgProfile(profile: OrgProfile | null | undefined): boolean {
+  return profile === "sar_volunteer";
+}
+
+/** Platoon shifts / swing-up apply to career and combination fire departments. */
+export function orgProfileUsesShifts(profile: OrgProfile | null | undefined): boolean {
+  return profile === "fire_career" || profile === "fire_combination";
+}
+
 export function orgProfileLabel(profile: OrgProfile) {
   switch (profile) {
     case "sar_volunteer":
       return "Search & Rescue (volunteer)";
+    case "fire_combination":
+      return "Fire (combination)";
+    case "fire_volunteer":
+      return "Fire (volunteer)";
     case "fire_career":
     default:
-      return "Fire department (career)";
+      return "Fire (career)";
+  }
+}
+
+export function orgProfileShortLabel(profile: OrgProfile | null | undefined) {
+  switch (profile) {
+    case "sar_volunteer":
+      return "SAR";
+    case "fire_combination":
+      return "Fire combo";
+    case "fire_volunteer":
+      return "Fire vol";
+    case "fire_career":
+    default:
+      return "Fire career";
   }
 }
 
@@ -50,7 +82,7 @@ export function terminologyForProfile(
   profile: OrgProfile | null | undefined,
   overrides?: TerminologyDict | null
 ): Record<TerminologyKey, string> {
-  const base = profile === "sar_volunteer" ? SAR_TERMINOLOGY : FIRE_TERMINOLOGY;
+  const base = isSarOrgProfile(profile) ? SAR_TERMINOLOGY : FIRE_TERMINOLOGY;
   return {
     ...base,
     ...(overrides ?? {}),
@@ -80,13 +112,13 @@ export const SAR_ENABLED_MODULES: readonly ClientModuleKey[] = ["access_callouts
 
 export const ONBOARDING_STEPS = [
   "profile",
+  "admins",
   "identity",
   "structure",
   "access",
   "modules",
   "credentials",
   "messaging",
-  "admins",
   "checklist",
   "done",
 ] as const;
@@ -111,6 +143,12 @@ export type SeedRankDraft = {
   title_only: boolean;
   no_probation: boolean;
   swing_up_eligible: boolean;
+};
+
+export type AdminInviteDraft = {
+  email: string;
+  firstName: string;
+  lastName: string;
 };
 
 export const DEFAULT_SAR_TEAMS: readonly SeedTeamDraft[] = [
@@ -198,6 +236,64 @@ export const DEFAULT_FIRE_RANKS: readonly SeedRankDraft[] = [
   },
 ];
 
+/** Volunteer fire starter ranks (no platoon / swing-up flags). */
+export const DEFAULT_VOLUNTEER_FIRE_RANKS: readonly SeedRankDraft[] = [
+  {
+    name: "Firefighter",
+    is_shift_supervisor: false,
+    is_entry_rank: true,
+    has_title: false,
+    title_only: false,
+    no_probation: false,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Engineer",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: false,
+    title_only: false,
+    no_probation: false,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Captain",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: false,
+    title_only: false,
+    no_probation: false,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Assistant Chief",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: true,
+    title_only: false,
+    no_probation: true,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Fire Chief",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: false,
+    title_only: false,
+    no_probation: true,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Administration",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: true,
+    title_only: true,
+    no_probation: true,
+    swing_up_eligible: false,
+  },
+];
+
 export const DEFAULT_SAR_RANKS: readonly SeedRankDraft[] = [
   {
     name: "Member",
@@ -247,10 +343,15 @@ export const DEFAULT_SAR_RANKS: readonly SeedRankDraft[] = [
 ];
 
 export function defaultTeamsForProfile(profile: OrgProfile): SeedTeamDraft[] {
-  return profile === "sar_volunteer" ? DEFAULT_SAR_TEAMS.map((row) => ({ ...row })) : [];
+  return isSarOrgProfile(profile) ? DEFAULT_SAR_TEAMS.map((row) => ({ ...row })) : [];
 }
 
 export function defaultRanksForProfile(profile: OrgProfile): SeedRankDraft[] {
-  const source = profile === "sar_volunteer" ? DEFAULT_SAR_RANKS : DEFAULT_FIRE_RANKS;
+  const source =
+    profile === "sar_volunteer"
+      ? DEFAULT_SAR_RANKS
+      : profile === "fire_volunteer"
+        ? DEFAULT_VOLUNTEER_FIRE_RANKS
+        : DEFAULT_FIRE_RANKS;
   return source.map((row) => ({ ...row }));
 }

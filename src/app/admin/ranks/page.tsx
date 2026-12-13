@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Award } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { loadCurrentClient } from "@/lib/clients-server";
+import { orgProfileUsesShifts } from "@/lib/org-profiles";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isMissingPersonnelRanksTable } from "@/lib/supabase/errors";
 import { PERSONNEL_RANK_SELECT, type PersonnelRank } from "@/lib/ranks-types";
@@ -12,7 +13,7 @@ export default async function AdminRanksPage() {
   await requireAdmin();
   const supabase = await createSupabaseServerClient();
   const client = await loadCurrentClient();
-  const usesShifts = client?.org_profile !== "sar_volunteer";
+  const usesShifts = orgProfileUsesShifts(client?.org_profile);
 
   const { data, error } = await supabase
     .from("personnel_ranks")

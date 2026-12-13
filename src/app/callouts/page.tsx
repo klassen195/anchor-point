@@ -1,49 +1,71 @@
 import Link from "next/link";
 import { Megaphone, Plus } from "lucide-react";
+import { getAuthContext } from "@/lib/auth";
 import { currentUserHasCapability, requireCapability } from "@/lib/capability-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { listCallouts } from "@/lib/callouts";
 import {
+  CALLOUT_RESPONSE_LABELS,
   CALLOUT_STATUS_LABELS,
   CALLOUT_URGENCY_LABELS,
   type Callout,
+  type CalloutResponseStatus,
 } from "@/lib/callouts-types";
 import { formatDateTime } from "@/lib/dates";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 
-function CalloutList({ callouts, empty }: { callouts: Callout[]; empty: string }) {
+function CalloutList({
+  callouts,
+  empty,
+  myStatusById,
+}: {
+  callouts: Callout[];
+  empty: string;
+  myStatusById: Map<string, CalloutResponseStatus>;
+}) {
   if (callouts.length === 0) {
     return <p className="text-sm text-muted-foreground">{empty}</p>;
   }
   return (
     <ul className="divide-y rounded-md border">
-      {callouts.map((callout) => (
-        <li key={callout.id}>
-          <Link
-            href={`/callouts/${callout.id}`}
-            className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 transition-colors hover:bg-accent"
-          >
-            <div className="min-w-0">
-              <p className="font-medium">{callout.title}</p>
-              <p className="text-sm text-muted-foreground">
-                {formatDateTime(callout.created_at)}
-                {callout.message ? ` · ${callout.message.slice(0, 80)}` : ""}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              {callout.urgency !== "routine" ? (
-                <Badge variant={callout.urgency === "emergency" ? "destructive" : "outline"}>
-                  {CALLOUT_URGENCY_LABELS[callout.urgency]}
+      {callouts.map((callout) => {
+        const mine = myStatusById.get(callout.id);
+        const needsMine = mine === "pending";
+        return (
+          <li key={callout.id}>
+            <Link
+              href={`/callouts/${callout.id}`}
+              className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 transition-colors hover:bg-accent ${
+                needsMine ? "bg-red-50/80" : ""
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="font-medium">{callout.title}</p>
+                <p className="text-sm text-muted-foreground">
+                  {formatDateTime(callout.created_at)}
+                  {callout.message ? ` · ${callout.message.slice(0, 80)}` : ""}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {mine ? (
+                  <Badge variant={needsMine ? "destructive" : "secondary"}>
+                    You: {CALLOUT_RESPONSE_LABELS[mine]}
+                  </Badge>
+                ) : null}
+                {callout.urgency !== "routine" ? (
+                  <Badge variant={callout.urgency === "emergency" ? "destructive" : "outline"}>
+                    {CALLOUT_URGENCY_LABELS[callout.urgency]}
+                  </Badge>
+                ) : null}
+                <Badge variant={callout.status === "open" ? "default" : "secondary"}>
+                  {CALLOUT_STATUS_LABELS[callout.status]}
                 </Badge>
-              ) : null}
-              <Badge variant={callout.status === "open" ? "default" : "secondary"}>
-                {CALLOUT_STATUS_LABELS[callout.status]}
-              </Badge>
-            </div>
-          </Link>
-        </li>
-      ))}
+              </div>
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -51,8 +73,24 @@ function CalloutList({ callouts, empty }: { callouts: Callout[]; empty: string }
 export default async function CalloutsPage() {
   await requireCapability("access_callouts");
   const canManage = await currentUserHasCapability("manage_callouts");
+  const ctx = await getAuthContext();
   const supabase = await createSupabaseServerClient();
   const callouts = await listCallouts(supabase);
+
+  const myStatusById = new Map<string, CalloutResponseStatus>();
+  if (ctx.kind === "authenticated") {
+    const openIds = callouts.filter((c) => c.status === "open").map((c) => c.id);
+    if (openIds.length > 0) {
+      const { data } = await supabase
+        .from("callout_recipients")
+        .select("callout_id, response_status")
+        .eq("profile_id", ctx.profile.id)
+        .in("callout_id", openIds);
+      for (const row of data ?? []) {
+        myStatusById.set(row.callout_id, row.response_status as CalloutResponseStatus);
+      }
+    }
+  }
 
   const active = callouts.filter((c) => c.status === "open" || c.status === "draft");
   const closed = callouts.filter((c) => c.status === "closed" || c.status === "cancelled");
@@ -66,8 +104,9 @@ export default async function CalloutsPage() {
             <h1 className="text-3xl font-bold">Callouts</h1>
           </div>
           <p className="max-w-2xl text-muted-foreground">
-            Page members by text and email, track who is responding, and roll responders onto a
-            mission roster.
+            {canManage
+              ? "Page members by text and email, track who is responding, and roll responders onto a mission roster."
+              : "Open callouts you were paged on. Respond with an ETA, acknowledge, or mark unavailable."}
           </p>
         </div>
         {canManage ? (
@@ -82,13 +121,17 @@ export default async function CalloutsPage() {
 
       <section className="mb-10">
         <h2 className="mb-3 text-lg font-semibold">Open</h2>
-        <CalloutList callouts={active} empty="No open callouts." />
+        <CalloutList
+          callouts={active}
+          empty="No open callouts."
+          myStatusById={myStatusById}
+        />
       </section>
 
       {closed.length > 0 ? (
         <section>
           <h2 className="mb-3 text-lg font-semibold">Closed</h2>
-          <CalloutList callouts={closed} empty="" />
+          <CalloutList callouts={closed} empty="" myStatusById={myStatusById} />
         </section>
       ) : null}
     </div>

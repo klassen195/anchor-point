@@ -70,11 +70,13 @@ function NavTile({
   active,
   onNavigate,
   size = "desktop",
+  badgeCount = 0,
 }: {
   item: NavItem;
   active: boolean;
   onNavigate?: () => void;
   size?: "desktop" | "mobile";
+  badgeCount?: number;
 }) {
   const isMobile = size === "mobile";
   return (
@@ -86,17 +88,24 @@ function NavTile({
         isMobile
           ? "gap-2 px-2 py-3"
           : "w-14 shrink-0 px-0.5 py-1.5 xl:w-16 xl:px-1",
-        active && "bg-accent text-accent-foreground"
+        active && "bg-accent text-accent-foreground",
+        badgeCount > 0 && !active && "text-red-700"
       )}
     >
       <span
         className={cn(
-          "flex shrink-0 items-center justify-center rounded-md border bg-background",
+          "relative flex shrink-0 items-center justify-center rounded-md border bg-background",
           isMobile ? "h-11 w-11" : "h-9 w-9",
-          active && "border-primary bg-primary text-primary-foreground"
+          active && "border-primary bg-primary text-primary-foreground",
+          badgeCount > 0 && !active && "border-red-600 bg-red-50 text-red-700"
         )}
       >
         <item.icon className={isMobile ? "h-5 w-5" : "h-4 w-4"} />
+        {badgeCount > 0 ? (
+          <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white">
+            {badgeCount > 9 ? "9+" : badgeCount}
+          </span>
+        ) : null}
       </span>
       <span
         className={cn(
@@ -125,6 +134,7 @@ export function MainNav({
   viewAsProfileId = null,
   viewAsLabel = null,
   departmentLogoUrl = null,
+  pendingCalloutCount = 0,
   canTogglePlatformMode = false,
   isPlatformMode = false,
 }: {
@@ -140,6 +150,7 @@ export function MainNav({
   viewAsProfileId?: string | null;
   viewAsLabel?: string | null;
   departmentLogoUrl?: string | null;
+  pendingCalloutCount?: number;
   canTogglePlatformMode?: boolean;
   isPlatformMode?: boolean;
 }) {
@@ -247,7 +258,12 @@ export function MainNav({
         <div className="hidden min-w-0 flex-1 justify-center lg:flex">
           <div className="flex max-w-full items-start justify-center">
             {primaryItems.map((item) => (
-              <NavTile key={item.href} item={item} active={isActive(item.href)} />
+              <NavTile
+                key={item.href}
+                item={item}
+                active={isActive(item.href)}
+                badgeCount={item.key === "access_callouts" ? pendingCalloutCount : 0}
+              />
             ))}
             {showMore ? (
               <DropdownMenu modal={false}>
@@ -284,6 +300,11 @@ export function MainNav({
                         <Link href={item.href}>
                           <item.icon className="mr-2 h-4 w-4" />
                           {item.label}
+                          {item.key === "access_callouts" && pendingCalloutCount > 0 ? (
+                            <span className="ml-auto rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                              {pendingCalloutCount > 9 ? "9+" : pendingCalloutCount}
+                            </span>
+                          ) : null}
                         </Link>
                       </DropdownMenuItem>
                     ))
@@ -402,9 +423,19 @@ export function MainNav({
           ) : null}
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="rounded-md">
+              <Button variant="ghost" size="icon" className="relative rounded-md">
                 <Menu className="h-6 w-6" />
-                <span className="sr-only">Toggle menu</span>
+                {pendingCalloutCount > 0 ? (
+                  <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white">
+                    {pendingCalloutCount > 9 ? "9+" : pendingCalloutCount}
+                  </span>
+                ) : null}
+                <span className="sr-only">
+                  Toggle menu
+                  {pendingCalloutCount > 0
+                    ? `, ${pendingCalloutCount} callout${pendingCalloutCount === 1 ? "" : "s"} need a response`
+                    : ""}
+                </span>
               </Button>
             </SheetTrigger>
             <SheetContent side="right" className="flex flex-col overflow-hidden p-0">
@@ -420,6 +451,7 @@ export function MainNav({
                       item={item}
                       size="mobile"
                       active={isActive(item.href)}
+                      badgeCount={item.key === "access_callouts" ? pendingCalloutCount : 0}
                       onNavigate={() => setMobileOpen(false)}
                     />
                   ))}
