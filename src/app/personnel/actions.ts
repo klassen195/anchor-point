@@ -3,7 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
-import { getEffectiveAccessProfile, requireAdmin, requireUserProfile } from "@/lib/auth";
+import {
+  getAuthContext,
+  getEffectiveAccessProfile,
+  requireAdmin,
+  requireUserProfile,
+} from "@/lib/auth";
 import { assertCapability, currentUserHasCapability } from "@/lib/capability-access";
 import type { Profile } from "@/lib/training-lms-types";
 import { isoDateLocal } from "@/lib/dates";
@@ -35,7 +40,7 @@ import { listPersonnelRanks } from "@/lib/ranks";
 import { rankBehavior, swingUpRanksFromCatalog } from "@/lib/ranks-types";
 import { listTaskbookTypes, findTaskbookTypeByName } from "@/lib/taskbooks";
 import type { TaskbookTypeWithPrerequisites } from "@/lib/taskbook-types";
-import { isRecognitionAwardId } from "@/lib/recognition-awards";
+import { listRecognitionAwards } from "@/lib/recognition-awards";
 import { normalizeAuthEmail } from "@/lib/auth-messages";
 import { formatPhoneInput } from "@/lib/phone";
 import { serializePostalAddress, parsePostalAddress } from "@/lib/address";
@@ -181,7 +186,9 @@ export async function createPersonnelMember(input: {
   lastName?: string;
   permissionLevelIds?: string[];
 }) {
-  const adminProfile = await requireAdmin();
+  await requireAdmin();
+  const ctx = await getAuthContext();
+  if (ctx.kind !== "authenticated") throw new Error("Not signed in.");
 
   const email = normalizeAuthEmail(input.email);
   if (!email) throw new Error("Enter a valid email address.");
@@ -189,7 +196,8 @@ export async function createPersonnelMember(input: {
   const firstName = input.firstName?.trim() || null;
   const lastName = input.lastName?.trim() || null;
   const displayName = composePersonnelDisplayName(firstName, lastName);
-  const clientId = adminProfile.client_id;
+  // Prefer acting tenant (platform view-as / department switcher), not the operator home client.
+  const clientId = ctx.clientId || ctx.profile.client_id;
   if (!clientId) throw new Error("Your account is missing an organization. Sign out and sign back in.");
   const supabase = await createSupabaseServerClient();
   let permissionLevelIds = [...new Set((input.permissionLevelIds ?? []).map((id) => id.trim()).filter(Boolean))];
@@ -276,7 +284,9 @@ export async function createPersonnelMember(input: {
 
   const approvedOn = new Date().toISOString().slice(0, 10);
   const dueOn = addYearsToDate(approvedOn, 1);
-  const { rows: autoIssuedTypes } = await listTaskbookTypes(admin, {
+  // Use the signed-in client so RLS scopes taskbook types to the acting tenant.
+  // Service-role inserts must set client_id explicitly (no JWT → set_row_client_id fails).
+  const { rows: autoIssuedTypes } = await listTaskbookTypes(supabase, {
     activeOnly: true,
     withPrerequisites: false,
   });
@@ -284,6 +294,7 @@ export async function createPersonnelMember(input: {
   if (autoIssued.length > 0) {
     const { error: taskbookError } = await admin.from("personnel_taskbooks").insert(
       autoIssued.map((type) => ({
+        client_id: clientId,
         profile_id: userId,
         rank: type.name,
         status: "active",
@@ -1323,6 +1334,15 @@ export async function deletePersonnelEmsLicense(input: { id: string; profileId: 
   revalidatePersonnel(input.profileId);
 }
 
+async function assertActiveRecognitionAward(awardId: string) {
+  const supabase = await createSupabaseServerClient();
+  const { rows, error } = await listRecognitionAwards(supabase, { activeOnly: true });
+  if (error) throw new Error(error.message);
+  const award = rows.find((row) => row.id === awardId);
+  if (!award) throw new Error("Select a valid award.");
+  return supabase;
+}
+
 export async function createPersonnelRecognition(input: {
   profileId: string;
   awardId: string;
@@ -1330,11 +1350,7 @@ export async function createPersonnelRecognition(input: {
   notes?: string;
 }) {
   const admin = await requireAdmin();
-  if (!isRecognitionAwardId(input.awardId)) {
-    throw new Error("Select a valid award.");
-  }
-
-  const supabase = await createSupabaseServerClient();
+  const supabase = await assertActiveRecognitionAward(input.awardId);
   const { error } = await supabase.from("personnel_recognitions").insert({
     profile_id: input.profileId,
     award_id: input.awardId,
@@ -1354,11 +1370,7 @@ export async function updatePersonnelRecognition(input: {
   notes?: string;
 }) {
   await requireAdmin();
-  if (!isRecognitionAwardId(input.awardId)) {
-    throw new Error("Select a valid award.");
-  }
-
-  const supabase = await createSupabaseServerClient();
+  const supabase = await assertActiveRecognitionAward(input.awardId);
   const { error } = await supabase
     .from("personnel_recognitions")
     .update({

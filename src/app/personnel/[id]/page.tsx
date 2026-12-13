@@ -71,6 +71,7 @@ import {
 import { listQualifications } from "@/lib/qualifications";
 import { listTaskbookTypes } from "@/lib/taskbooks";
 import { listPersonnelRanks } from "@/lib/ranks";
+import { listRecognitionAwards } from "@/lib/recognition-awards";
 
 export default async function PersonnelDetailPage({
   params,
@@ -119,6 +120,7 @@ export default async function PersonnelDetailPage({
     { rows: taskbookCatalog, error: taskbookCatalogError },
     { rows: emsLevelCatalog, error: emsCatalogError },
     { rows: emsClearanceCatalog, error: emsClearanceCatalogError },
+    { rows: awardCatalog, error: awardCatalogError },
     viewerCaps,
   ] = await Promise.all([
     fetchPersonnelCertifications(supabase, id, { withPreviewUrls: true }),
@@ -142,6 +144,7 @@ export default async function PersonnelDetailPage({
     listTaskbookTypes(supabase, { withPrerequisites: true }),
     listEmsLevels(supabase, { activeOnly: true }),
     listEmsClearanceLevels(supabase, { activeOnly: true }),
+    listRecognitionAwards(supabase),
     getProfileCapabilities(viewer),
   ]);
 
@@ -175,6 +178,7 @@ export default async function PersonnelDetailPage({
   if (notesError) throw notesError;
   if (taskbooksError) throw taskbooksError;
   if (prereqError) throw prereqError;
+  if (awardCatalogError) throw awardCatalogError;
   if (recognitionsError) throw recognitionsError;
   if (languagesError) throw languagesError;
   if (pendingError) throw pendingError;
@@ -429,6 +433,7 @@ export default async function PersonnelDetailPage({
             <PersonnelRecognitionsPanel
               profileId={id}
               recognitions={recognitions}
+              awardCatalog={awardCatalog}
               canManage={canManage}
             />
           </CardContent>

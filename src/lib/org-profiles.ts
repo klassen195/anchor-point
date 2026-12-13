@@ -72,6 +72,7 @@ export const SAR_DISABLED_MODULES: readonly ClientModuleKey[] = [
   "access_pdip",
   "access_signage",
   "access_station_supplies",
+  "approval_tracker",
 ];
 
 /** Modules enabled by default for SAR volunteer orgs (beyond shared defaults). */
@@ -94,4 +95,162 @@ export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
 export function isOnboardingStep(value: string | null | undefined): value is OnboardingStep {
   return Boolean(value && (ONBOARDING_STEPS as readonly string[]).includes(value));
+}
+
+/** Starter packs the onboarding wizard can customize before create. */
+export type SeedTeamDraft = {
+  name: string;
+  code: string;
+};
+
+export type SeedRankDraft = {
+  name: string;
+  is_shift_supervisor: boolean;
+  is_entry_rank: boolean;
+  has_title: boolean;
+  title_only: boolean;
+  no_probation: boolean;
+  swing_up_eligible: boolean;
+};
+
+export const DEFAULT_SAR_TEAMS: readonly SeedTeamDraft[] = [
+  { name: "Ground", code: "GROUND" },
+  { name: "K9", code: "K9" },
+  { name: "Rope", code: "ROPE" },
+  { name: "Swiftwater", code: "WATER" },
+  { name: "UAS", code: "UAS" },
+  { name: "Mounted", code: "MOUNT" },
+  { name: "Support", code: "SUPPORT" },
+];
+
+export const DEFAULT_FIRE_RANKS: readonly SeedRankDraft[] = [
+  {
+    name: "Firefighter",
+    is_shift_supervisor: false,
+    is_entry_rank: true,
+    has_title: false,
+    title_only: false,
+    no_probation: false,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Engineer",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: false,
+    title_only: false,
+    no_probation: false,
+    swing_up_eligible: true,
+  },
+  {
+    name: "Captain",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: false,
+    title_only: false,
+    no_probation: false,
+    swing_up_eligible: true,
+  },
+  {
+    name: "Battalion Chief",
+    is_shift_supervisor: true,
+    is_entry_rank: false,
+    has_title: false,
+    title_only: false,
+    no_probation: false,
+    swing_up_eligible: true,
+  },
+  {
+    name: "Assistant Chief",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: true,
+    title_only: false,
+    no_probation: true,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Division Chief",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: true,
+    title_only: false,
+    no_probation: true,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Fire Chief",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: false,
+    title_only: false,
+    no_probation: true,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Administration",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: true,
+    title_only: true,
+    no_probation: true,
+    swing_up_eligible: false,
+  },
+];
+
+export const DEFAULT_SAR_RANKS: readonly SeedRankDraft[] = [
+  {
+    name: "Member",
+    is_shift_supervisor: false,
+    is_entry_rank: true,
+    has_title: false,
+    title_only: false,
+    no_probation: false,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Field Team Leader",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: false,
+    title_only: false,
+    no_probation: true,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Operations Lead",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: false,
+    title_only: false,
+    no_probation: true,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Incident Commander",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: false,
+    title_only: false,
+    no_probation: true,
+    swing_up_eligible: false,
+  },
+  {
+    name: "Support",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: true,
+    title_only: true,
+    no_probation: true,
+    swing_up_eligible: false,
+  },
+];
+
+export function defaultTeamsForProfile(profile: OrgProfile): SeedTeamDraft[] {
+  return profile === "sar_volunteer" ? DEFAULT_SAR_TEAMS.map((row) => ({ ...row })) : [];
+}
+
+export function defaultRanksForProfile(profile: OrgProfile): SeedRankDraft[] {
+  const source = profile === "sar_volunteer" ? DEFAULT_SAR_RANKS : DEFAULT_FIRE_RANKS;
+  return source.map((row) => ({ ...row }));
 }

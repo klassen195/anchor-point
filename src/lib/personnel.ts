@@ -618,7 +618,13 @@ export async function fetchPersonnelRecognitions(supabase: SupabaseClient, profi
     .order("awarded_on", { ascending: false, nullsFirst: false });
 
   return {
-    rows: (data ?? []) as PersonnelRecognition[],
+    rows: (data ?? []).map((row) => {
+      const r = row as Record<string, unknown>;
+      return {
+        ...(r as unknown as PersonnelRecognition),
+        award: asSingleRelation(r.award as PersonnelRecognition["award"]),
+      };
+    }),
     error: error as PostgrestError | null,
   };
 }

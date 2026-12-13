@@ -67,11 +67,13 @@ function RankFlagFields({
   flags,
   disabled,
   onChange,
+  usesShifts = true,
 }: {
   idPrefix: string;
   flags: RankFlags;
   disabled?: boolean;
   onChange: (next: RankFlags) => void;
+  usesShifts?: boolean;
 }) {
   return (
     <div className="grid gap-2 sm:grid-cols-2">
@@ -111,26 +113,30 @@ function RankFlagFields({
         />
         No probation after promotion
       </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          id={`${idPrefix}-swing-up`}
-          type="checkbox"
-          checked={flags.swing_up_eligible}
-          disabled={disabled}
-          onChange={(e) => onChange({ ...flags, swing_up_eligible: e.target.checked })}
-        />
-        Swing-up eligible
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          id={`${idPrefix}-shift-supervisor`}
-          type="checkbox"
-          checked={flags.is_shift_supervisor}
-          disabled={disabled}
-          onChange={(e) => onChange({ ...flags, is_shift_supervisor: e.target.checked })}
-        />
-        Shift supervisor
-      </label>
+      {usesShifts ? (
+        <>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              id={`${idPrefix}-swing-up`}
+              type="checkbox"
+              checked={flags.swing_up_eligible}
+              disabled={disabled}
+              onChange={(e) => onChange({ ...flags, swing_up_eligible: e.target.checked })}
+            />
+            Swing-up eligible
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              id={`${idPrefix}-shift-supervisor`}
+              type="checkbox"
+              checked={flags.is_shift_supervisor}
+              disabled={disabled}
+              onChange={(e) => onChange({ ...flags, is_shift_supervisor: e.target.checked })}
+            />
+            Shift supervisor
+          </label>
+        </>
+      ) : null}
       <label className="flex items-center gap-2 text-sm">
         <input
           id={`${idPrefix}-entry-rank`}
@@ -145,18 +151,18 @@ function RankFlagFields({
   );
 }
 
-function flagBadges(rank: PersonnelRank) {
+function flagBadges(rank: PersonnelRank, usesShifts = true) {
   const badges: string[] = [];
   if (rank.title_only) badges.push("Title only");
   else if (rank.has_title) badges.push("Title");
   if (rank.no_probation) badges.push("No probation");
-  if (rank.swing_up_eligible) badges.push("Swing-up");
-  if (rank.is_shift_supervisor) badges.push("Shift supervisor");
+  if (usesShifts && rank.swing_up_eligible) badges.push("Swing-up");
+  if (usesShifts && rank.is_shift_supervisor) badges.push("Shift supervisor");
   if (rank.is_entry_rank) badges.push("Entry");
   return badges;
 }
 
-export function CreateRankForm() {
+export function CreateRankForm({ usesShifts = true }: { usesShifts?: boolean }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [flags, setFlags] = useState<RankFlags>(EMPTY_FLAGS);
@@ -171,7 +177,12 @@ export function CreateRankForm() {
         setError(null);
         startTransition(async () => {
           try {
-            await createPersonnelRank({ name, ...flags });
+            await createPersonnelRank({
+              name,
+              ...(usesShifts
+                ? flags
+                : { ...flags, is_shift_supervisor: false, swing_up_eligible: false }),
+            });
             setName("");
             setFlags(EMPTY_FLAGS);
             router.refresh();
@@ -193,10 +204,17 @@ export function CreateRankForm() {
           onChange={(e) => setName(e.target.value)}
         />
       </div>
-      <RankFlagFields idPrefix="new-rank" flags={flags} disabled={pending} onChange={setFlags} />
+      <RankFlagFields
+        idPrefix="new-rank"
+        flags={flags}
+        disabled={pending}
+        onChange={setFlags}
+        usesShifts={usesShifts}
+      />
       <FieldHint>
-        Flags control title, probation, swing-up, shift supervision, and entry-rank behavior on
-        personnel files.
+        {usesShifts
+          ? "Flags control title, probation, swing-up, shift supervision, and entry-rank behavior on personnel files."
+          : "Flags control title, probation, and entry-role behavior on personnel files. SAR orgs do not use shifts."}
       </FieldHint>
       {error ? <FieldError>{error}</FieldError> : null}
       <Button type="submit" size="sm" disabled={pending || !name.trim()}>
@@ -206,7 +224,13 @@ export function CreateRankForm() {
   );
 }
 
-function SortableRankRow({ rank }: { rank: PersonnelRank }) {
+function SortableRankRow({
+  rank,
+  usesShifts = true,
+}: {
+  rank: PersonnelRank;
+  usesShifts?: boolean;
+}) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(rank.name);
@@ -232,7 +256,10 @@ function SortableRankRow({ rank }: { rank: PersonnelRank }) {
     setEditing(false);
   }
 
-  const badges = flagBadges(rank);
+  const badges = flagBadges(rank, usesShifts);
+  const saveFlags = usesShifts
+    ? flags
+    : { ...flags, is_shift_supervisor: false, swing_up_eligible: false };
 
   return (
     <li
@@ -300,7 +327,7 @@ function SortableRankRow({ rank }: { rank: PersonnelRank }) {
                   name,
                   sort_order: rank.sort_order,
                   is_active: isActive,
-                  ...flags,
+                  ...saveFlags,
                 });
                 setEditing(false);
                 router.refresh();
@@ -337,6 +364,7 @@ function SortableRankRow({ rank }: { rank: PersonnelRank }) {
             flags={flags}
             disabled={pending}
             onChange={setFlags}
+            usesShifts={usesShifts}
           />
           {error ? <FieldError>{error}</FieldError> : null}
           <div className="flex flex-wrap gap-2">
@@ -379,7 +407,13 @@ function SortableRankRow({ rank }: { rank: PersonnelRank }) {
   );
 }
 
-export function RanksAdmin({ ranks }: { ranks: PersonnelRank[] }) {
+export function RanksAdmin({
+  ranks,
+  usesShifts = true,
+}: {
+  ranks: PersonnelRank[];
+  usesShifts?: boolean;
+}) {
   const [ordered, setOrdered] = useState(ranks);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -441,7 +475,7 @@ export function RanksAdmin({ ranks }: { ranks: PersonnelRank[] }) {
               >
                 <ul className="overflow-hidden rounded-md border">
                   {ordered.map((row) => (
-                    <SortableRankRow key={row.id} rank={row} />
+                    <SortableRankRow key={row.id} rank={row} usesShifts={usesShifts} />
                   ))}
                 </ul>
               </SortableContext>
@@ -449,7 +483,7 @@ export function RanksAdmin({ ranks }: { ranks: PersonnelRank[] }) {
           </>
         )}
       </div>
-      <CreateRankForm />
+      <CreateRankForm usesShifts={usesShifts} />
     </div>
   );
 }

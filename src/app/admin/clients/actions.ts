@@ -3,7 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { CLIENT_SELECT, normalizeClientCode, type Client } from "@/lib/clients";
-import { isOrgProfile, type OrgProfile } from "@/lib/org-profiles";
+import {
+  isOrgProfile,
+  type OrgProfile,
+  type SeedRankDraft,
+  type SeedTeamDraft,
+} from "@/lib/org-profiles";
 import {
   isClientModuleKey,
   masterModuleKeys,
@@ -111,11 +116,99 @@ export async function listClientsWithModules(): Promise<ClientWithModules[]> {
   }));
 }
 
+function normalizeSeedTeams(teams: SeedTeamDraft[] | undefined): SeedTeamDraft[] | null {
+  if (teams == null) return null;
+  const cleaned: SeedTeamDraft[] = [];
+  const seenNames = new Set<string>();
+  for (const row of teams) {
+    const name = row.name.trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seenNames.has(key)) throw new Error(`Duplicate team name: ${name}`);
+    seenNames.add(key);
+    cleaned.push({
+      name,
+      code: row.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24),
+    });
+  }
+  return cleaned;
+}
+
+function normalizeSeedRanks(ranks: SeedRankDraft[] | undefined): SeedRankDraft[] | null {
+  if (ranks == null) return null;
+  const cleaned: SeedRankDraft[] = [];
+  const seenNames = new Set<string>();
+  for (const row of ranks) {
+    const name = row.name.trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seenNames.has(key)) throw new Error(`Duplicate rank name: ${name}`);
+    seenNames.add(key);
+    const titleOnly = Boolean(row.title_only);
+    cleaned.push({
+      name,
+      is_shift_supervisor: Boolean(row.is_shift_supervisor),
+      is_entry_rank: Boolean(row.is_entry_rank),
+      has_title: Boolean(row.has_title) || titleOnly,
+      title_only: titleOnly,
+      no_probation: Boolean(row.no_probation),
+      swing_up_eligible: Boolean(row.swing_up_eligible),
+    });
+  }
+  if (cleaned.length === 0) throw new Error("Add at least one rank.");
+  if (!cleaned.some((row) => row.is_entry_rank)) {
+    cleaned[0] = { ...cleaned[0], is_entry_rank: true };
+  }
+  return cleaned;
+}
+
+async function replaceSeededTeams(clientId: string, teams: SeedTeamDraft[]) {
+  const admin = createSupabaseServiceClient();
+  const { error: deleteError } = await admin.from("teams").delete().eq("client_id", clientId);
+  if (deleteError) throw new Error(supabaseErrorMessage(deleteError));
+  if (teams.length === 0) return;
+  const { error } = await admin.from("teams").insert(
+    teams.map((team, index) => ({
+      client_id: clientId,
+      name: team.name,
+      code: team.code || null,
+      sort_order: index + 1,
+      is_active: true,
+      description: "",
+    }))
+  );
+  if (error) throw new Error(supabaseErrorMessage(error));
+}
+
+async function replaceSeededRanks(clientId: string, ranks: SeedRankDraft[]) {
+  const admin = createSupabaseServiceClient();
+  const { error: deleteError } = await admin.from("personnel_ranks").delete().eq("client_id", clientId);
+  if (deleteError) throw new Error(supabaseErrorMessage(deleteError));
+  const { error } = await admin.from("personnel_ranks").insert(
+    ranks.map((rank, index) => ({
+      client_id: clientId,
+      name: rank.name,
+      sort_order: index + 1,
+      is_active: true,
+      notes: "",
+      has_title: rank.has_title,
+      title_only: rank.title_only,
+      no_probation: rank.no_probation,
+      swing_up_eligible: rank.swing_up_eligible,
+      is_shift_supervisor: rank.is_shift_supervisor,
+      is_entry_rank: rank.is_entry_rank,
+    }))
+  );
+  if (error) throw new Error(supabaseErrorMessage(error));
+}
+
 export async function createClient(input: {
   code: string;
   name: string;
   orgProfile?: OrgProfile;
   agencyDisplayName?: string;
+  teams?: SeedTeamDraft[];
+  ranks?: SeedRankDraft[];
 }): Promise<Client> {
   await requirePlatformAdmin();
   const code = normalizeClientCode(input.code);
@@ -126,6 +219,11 @@ export async function createClient(input: {
   }
   if (!name) throw new Error("Enter a client name.");
   const orgProfile: OrgProfile = isOrgProfile(input.orgProfile) ? input.orgProfile : "fire_career";
+  const teams = normalizeSeedTeams(input.teams);
+  const ranks = normalizeSeedRanks(input.ranks);
+  if (orgProfile === "sar_volunteer" && teams && teams.length === 0) {
+    throw new Error("Add at least one team, or remove the empty rows.");
+  }
 
   const admin = createSupabaseServiceClient();
   const { data, error } = await admin
@@ -147,6 +245,17 @@ export async function createClient(input: {
     p_client_id: data.id,
   });
   if (seedError) throw new Error(seedError.message);
+
+  // Apply wizard customizations over the profile defaults.
+  // SAR orgs do not use platoon shifts — never seed shift-supervisor ranks.
+  if (ranks) {
+    const ranksForProfile =
+      orgProfile === "sar_volunteer"
+        ? ranks.map((row) => ({ ...row, is_shift_supervisor: false, swing_up_eligible: false }))
+        : ranks;
+    await replaceSeededRanks(data.id, ranksForProfile);
+  }
+  if (orgProfile === "sar_volunteer" && teams) await replaceSeededTeams(data.id, teams);
 
   const { data: created, error: createdError } = await admin
     .from("clients")

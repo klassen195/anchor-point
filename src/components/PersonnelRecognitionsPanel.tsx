@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import {
   createPersonnelRecognition,
@@ -8,21 +9,21 @@ import {
 } from "@/app/personnel/actions";
 import type { PersonnelRecognition } from "@/lib/personnel-types";
 import {
-  getRecognitionAward,
+  findRecognitionAward,
   recognitionAwardsBySection,
-  type RecognitionAwardId,
-} from "@/lib/recognition-awards";
+  type RecognitionAward,
+} from "@/lib/recognition-awards-types";
 import { Button } from "@/components/ui/Button";
 import { FieldLabel } from "@/components/ui/Field";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import { formatDate } from "@/lib/dates";
 
-function sortRecognitions(rows: PersonnelRecognition[]) {
+function sortRecognitions(rows: PersonnelRecognition[], catalog: RecognitionAward[]) {
   return [...rows].sort((a, b) => {
-    const aAward = getRecognitionAward(a.award_id);
-    const bAward = getRecognitionAward(b.award_id);
-    const aPrec = aAward?.precedence ?? 999;
-    const bPrec = bAward?.precedence ?? 999;
+    const aAward = a.award ?? findRecognitionAward(catalog, a.award_id);
+    const bAward = b.award ?? findRecognitionAward(catalog, b.award_id);
+    const aPrec = aAward?.sort_order ?? 999;
+    const bPrec = bAward?.sort_order ?? 999;
     if (aPrec !== bPrec) return aPrec - bPrec;
     const aDate = a.awarded_on ?? "";
     const bDate = b.awarded_on ?? "";
@@ -33,15 +34,24 @@ function sortRecognitions(rows: PersonnelRecognition[]) {
 export function PersonnelRecognitionsPanel({
   profileId,
   recognitions,
+  awardCatalog,
   canManage,
 }: {
   profileId: string;
   recognitions: PersonnelRecognition[];
+  awardCatalog: RecognitionAward[];
   canManage: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const sorted = useMemo(() => sortRecognitions(recognitions), [recognitions]);
+  const sorted = useMemo(
+    () => sortRecognitions(recognitions, awardCatalog),
+    [recognitions, awardCatalog]
+  );
+  const activeAwards = useMemo(
+    () => awardCatalog.filter((a) => a.is_active),
+    [awardCatalog]
+  );
 
   return (
     <div className="space-y-4">
@@ -54,6 +64,7 @@ export function PersonnelRecognitionsPanel({
               <li key={row.id} className="rounded-lg border p-4">
                 <RecognitionForm
                   profileId={profileId}
+                  awardCatalog={activeAwards}
                   initial={row}
                   onDone={() => setEditingId(null)}
                   onCancel={() => setEditingId(null)}
@@ -63,6 +74,7 @@ export function PersonnelRecognitionsPanel({
               <RecognitionRow
                 key={row.id}
                 recognition={row}
+                awardCatalog={awardCatalog}
                 canManage={canManage}
                 onEdit={() => setEditingId(row.id)}
               />
@@ -76,10 +88,19 @@ export function PersonnelRecognitionsPanel({
           <div className="rounded-lg border p-4">
             <RecognitionForm
               profileId={profileId}
+              awardCatalog={activeAwards}
               onDone={() => setAdding(false)}
               onCancel={() => setAdding(false)}
             />
           </div>
+        ) : activeAwards.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No awards defined yet.{" "}
+            <Link href="/admin/awards" className="underline underline-offset-2">
+              Add awards in Admin
+            </Link>{" "}
+            before granting them on personnel files.
+          </p>
         ) : (
           <Button type="button" size="sm" variant="secondary" onClick={() => setAdding(true)}>
             Add award
@@ -91,14 +112,13 @@ export function PersonnelRecognitionsPanel({
 }
 
 function RibbonGraphic({
-  awardId,
+  ribbonSrc,
   label,
 }: {
-  awardId: string;
+  ribbonSrc: string | null | undefined;
   label: string;
 }) {
-  const award = getRecognitionAward(awardId);
-  if (!award) {
+  if (!ribbonSrc) {
     return (
       <span
         className="inline-block h-3.5 w-12 shrink-0 rounded-sm border bg-muted"
@@ -107,10 +127,9 @@ function RibbonGraphic({
     );
   }
   return (
-    // Ribbon SVG assets live under /public/ribbons; next/image is unnecessary for small static SVGs.
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={award.ribbonSrc}
+      src={ribbonSrc}
       alt=""
       title={label}
       width={48}
@@ -122,22 +141,24 @@ function RibbonGraphic({
 
 function RecognitionRow({
   recognition,
+  awardCatalog,
   canManage,
   onEdit,
 }: {
   recognition: PersonnelRecognition;
+  awardCatalog: RecognitionAward[];
   canManage: boolean;
   onEdit: () => void;
 }) {
-  const award = getRecognitionAward(recognition.award_id);
-  const label = award?.label ?? recognition.award_id;
+  const award = recognition.award ?? findRecognitionAward(awardCatalog, recognition.award_id);
+  const label = award?.name ?? "Unknown award";
 
   return (
     <li className="rounded-lg border p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
-            <RibbonGraphic awardId={recognition.award_id} label={label} />
+            <RibbonGraphic ribbonSrc={award?.ribbon_src} label={label} />
             <p className="font-medium">{label}</p>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -181,23 +202,24 @@ function DeleteRecognitionButton({ id, profileId }: { id: string; profileId: str
 
 function RecognitionForm({
   profileId,
+  awardCatalog,
   initial,
   onDone,
   onCancel,
 }: {
   profileId: string;
+  awardCatalog: RecognitionAward[];
   initial?: PersonnelRecognition;
   onDone: () => void;
   onCancel: () => void;
 }) {
-  const sections = recognitionAwardsBySection();
-  const [awardId, setAwardId] = useState<RecognitionAwardId | "">(
-    (initial?.award_id as RecognitionAwardId | undefined) ?? ""
-  );
+  const sections = recognitionAwardsBySection(awardCatalog);
+  const [awardId, setAwardId] = useState(initial?.award_id ?? "");
   const [awardedOn, setAwardedOn] = useState(initial?.awarded_on?.slice(0, 10) ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const selected = findRecognitionAward(awardCatalog, awardId);
 
   return (
     <form
@@ -240,7 +262,7 @@ function RecognitionForm({
           id="recognition-award"
           required
           value={awardId}
-          onChange={(e) => setAwardId(e.target.value as RecognitionAwardId | "")}
+          onChange={(e) => setAwardId(e.target.value)}
         >
           <option value="" disabled>
             Select award…
@@ -249,18 +271,15 @@ function RecognitionForm({
             <optgroup key={group.section} label={group.label}>
               {group.awards.map((award) => (
                 <option key={award.id} value={award.id}>
-                  {award.label}
+                  {award.name}
                 </option>
               ))}
             </optgroup>
           ))}
         </Select>
-        {awardId ? (
+        {selected ? (
           <div className="flex items-center gap-2 pt-1">
-            <RibbonGraphic
-              awardId={awardId}
-              label={getRecognitionAward(awardId)?.label ?? awardId}
-            />
+            <RibbonGraphic ribbonSrc={selected.ribbon_src} label={selected.name} />
             <span className="text-xs text-muted-foreground">Ribbon preview</span>
           </div>
         ) : null}

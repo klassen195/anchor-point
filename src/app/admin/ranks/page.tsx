@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Award } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
+import { loadCurrentClient } from "@/lib/clients-server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isMissingPersonnelRanksTable } from "@/lib/supabase/errors";
 import { PERSONNEL_RANK_SELECT, type PersonnelRank } from "@/lib/ranks-types";
@@ -10,6 +11,8 @@ import { Button } from "@/components/ui/Button";
 export default async function AdminRanksPage() {
   await requireAdmin();
   const supabase = await createSupabaseServerClient();
+  const client = await loadCurrentClient();
+  const usesShifts = client?.org_profile !== "sar_volunteer";
 
   const { data, error } = await supabase
     .from("personnel_ranks")
@@ -42,10 +45,12 @@ export default async function AdminRanksPage() {
         <div>
           <div className="mb-2 flex items-center gap-3">
             <Award className="h-8 w-8 text-primary" />
-            <h1 className="text-4xl font-bold">Ranks</h1>
+            <h1 className="text-4xl font-bold">{usesShifts ? "Ranks" : "Roles"}</h1>
           </div>
           <p className="text-lg text-muted-foreground">
-            Define department ranks used on personnel files, including title and swing-up options.
+            {usesShifts
+              ? "Define department ranks used on personnel files, including title and swing-up options."
+              : "Define member roles used on personnel files. SAR organizations do not use platoon shifts."}
           </p>
         </div>
         <Button variant="outline" asChild>
@@ -53,7 +58,7 @@ export default async function AdminRanksPage() {
         </Button>
       </div>
 
-      <RanksAdmin ranks={(data ?? []) as PersonnelRank[]} />
+      <RanksAdmin ranks={(data ?? []) as PersonnelRank[]} usesShifts={usesShifts} />
     </div>
   );
 }

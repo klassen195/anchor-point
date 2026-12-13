@@ -21,6 +21,7 @@ import {
   ListChecks,
   Image,
   Award,
+  Medal,
 } from "lucide-react";
 import Link from "next/link";
 import { getAuthContext, requireAdmin } from "@/lib/auth";
@@ -67,6 +68,12 @@ const ADMIN_GROUPS: AdminGroup[] = [
         label: "Ranks",
         description: "Personnel ranks, titles, and swing-up options",
         icon: Award,
+      },
+      {
+        href: "/admin/awards",
+        label: "Awards",
+        description: "Recognition awards granted on personnel files",
+        icon: Medal,
       },
     ],
   },

@@ -12,7 +12,15 @@ import { ClientModulesEditor } from "@/components/ClientModulesEditor";
 import { PlatformModuleOrderEditor } from "@/components/PlatformModuleOrderEditor";
 import type { PlatformModuleOrderItem } from "@/lib/client-modules";
 import type { Client } from "@/lib/clients";
-import { ORG_PROFILES, orgProfileLabel, type OrgProfile } from "@/lib/org-profiles";
+import {
+  ORG_PROFILES,
+  defaultRanksForProfile,
+  defaultTeamsForProfile,
+  orgProfileLabel,
+  type OrgProfile,
+  type SeedRankDraft,
+  type SeedTeamDraft,
+} from "@/lib/org-profiles";
 import { cn } from "@/lib/cn";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -20,29 +28,46 @@ import { FieldError, FieldHint, FieldLabel } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 
-type WizardStep = "profile" | "identity" | "review" | "settings";
+type WizardStep = "profile" | "identity" | "structure" | "review" | "settings";
 
 const WIZARD_STEPS: { key: WizardStep; label: string }[] = [
   { key: "profile", label: "Org profile" },
   { key: "identity", label: "Identity" },
+  { key: "structure", label: "Structure" },
   { key: "review", label: "Create" },
   { key: "settings", label: "Ops defaults" },
 ];
 
 const PROFILE_SEED_NOTES: Record<OrgProfile, string[]> = {
   fire_career: [
-    "Ranks: Firefighter → Fire Chief (Battalion Chief is shift supervisor)",
     "Permission levels: Recruit, Firefighter, Captain",
     "Fire taskbook pack and incident catalogs",
-    "All modules on except PDIP, Signage, Station Supplies, Callouts",
+    "Core modules on; Policy Tracker, PDIP, Signage, Station Supplies, Callouts off by default",
+    "Customize ranks on the next step",
   ],
   sar_volunteer: [
-    "Ranks: Member, Field Team Leader, Operations Lead, Incident Commander, Support",
     "Permission levels: Applicant, Member, Team Lead (with Callouts)",
-    "Teams: Ground, K9, Rope, Swiftwater, UAS, Mounted, Support",
-    "SAR taskbook pack and mission catalogs; Callouts on, shift/fleet modules off",
+    "SAR taskbook pack and mission catalogs",
+    "Callouts on; shift/fleet and Policy Tracker off by default",
+    "Customize teams and ranks on the next step",
   ],
 };
+
+function emptyTeam(): SeedTeamDraft {
+  return { name: "", code: "" };
+}
+
+function emptyRank(profile: OrgProfile): SeedRankDraft {
+  return {
+    name: "",
+    is_shift_supervisor: false,
+    is_entry_rank: false,
+    has_title: false,
+    title_only: false,
+    no_probation: profile === "sar_volunteer",
+    swing_up_eligible: profile === "fire_career",
+  };
+}
 
 function OrgProfileBadge({ profile }: { profile: OrgProfile | undefined }) {
   const value = profile ?? "fire_career";
@@ -169,9 +194,17 @@ function CreateClientWizard() {
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [agencyName, setAgencyName] = useState("");
+  const [teams, setTeams] = useState<SeedTeamDraft[]>(() => defaultTeamsForProfile("fire_career"));
+  const [ranks, setRanks] = useState<SeedRankDraft[]>(() => defaultRanksForProfile("fire_career"));
   const [created, setCreated] = useState<Client | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  function selectProfile(profile: OrgProfile) {
+    setOrgProfile(profile);
+    setTeams(defaultTeamsForProfile(profile));
+    setRanks(defaultRanksForProfile(profile));
+  }
 
   function reset() {
     setStep("profile");
@@ -179,15 +212,47 @@ function CreateClientWizard() {
     setCode("");
     setName("");
     setAgencyName("");
+    setTeams(defaultTeamsForProfile("fire_career"));
+    setRanks(defaultRanksForProfile("fire_career"));
     setCreated(null);
     setError(null);
   }
 
+  function validateStructure(): string | null {
+    const rankNames = ranks.map((row) => row.name.trim()).filter(Boolean);
+    if (rankNames.length === 0) return "Add at least one rank.";
+    if (new Set(rankNames.map((value) => value.toLowerCase())).size !== rankNames.length) {
+      return "Rank names must be unique.";
+    }
+    if (orgProfile === "sar_volunteer") {
+      const teamNames = teams.map((row) => row.name.trim()).filter(Boolean);
+      if (teamNames.length === 0) return "Add at least one team.";
+      if (new Set(teamNames.map((value) => value.toLowerCase())).size !== teamNames.length) {
+        return "Team names must be unique.";
+      }
+    }
+    return null;
+  }
+
   async function onCreate() {
     setError(null);
+    const structureError = validateStructure();
+    if (structureError) {
+      setError(structureError);
+      setStep("structure");
+      return;
+    }
     setLoading(true);
     try {
-      const client = await createClient({ code, name, orgProfile, agencyDisplayName: agencyName });
+      const client = await createClient({
+        code,
+        name,
+        orgProfile,
+        agencyDisplayName: agencyName,
+        ranks: ranks.filter((row) => row.name.trim()),
+        teams:
+          orgProfile === "sar_volunteer" ? teams.filter((row) => row.name.trim()) : undefined,
+      });
       setCreated(client);
       setStep("settings");
       router.refresh();
@@ -199,14 +264,17 @@ function CreateClientWizard() {
   }
 
   const stepIndex = WIZARD_STEPS.findIndex((row) => row.key === step);
+  const namedTeams = teams.filter((row) => row.name.trim());
+  const namedRanks = ranks.filter((row) => row.name.trim());
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Onboard a client</CardTitle>
         <CardDescription>
-          Pick an org profile, set the Client ID code used at login, and create the tenant. Starter
-          ranks, permission levels, taskbooks, modules, and catalogs are seeded for the profile.
+          Pick an org profile, set identity, then customize starter teams and ranks before creating
+          the tenant. Permission levels, taskbooks, modules, and catalogs still seed from the
+          profile.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -232,7 +300,7 @@ function CreateClientWizard() {
                 <button
                   key={profile}
                   type="button"
-                  onClick={() => setOrgProfile(profile)}
+                  onClick={() => selectProfile(profile)}
                   className={cn(
                     "rounded-md border p-4 text-left transition-colors hover:bg-muted/50",
                     orgProfile === profile && "border-primary ring-2 ring-primary/30"
@@ -258,7 +326,7 @@ function CreateClientWizard() {
             className="grid gap-4 sm:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault();
-              setStep("review");
+              setStep("structure");
             }}
           >
             <div className="space-y-1.5">
@@ -302,6 +370,219 @@ function CreateClientWizard() {
           </form>
         ) : null}
 
+        {step === "structure" ? (
+          <div className="space-y-6">
+            {orgProfile === "sar_volunteer" ? (
+              <div className="space-y-3">
+                <div>
+                  <h3 className="text-sm font-medium">Teams</h3>
+                  <FieldHint>
+                    Rename, add, or remove starter teams. Codes are optional short labels used in
+                    filters and boards.
+                  </FieldHint>
+                </div>
+                <ul className="space-y-2">
+                  {teams.map((team, index) => (
+                    <li key={`team-${index}`} className="grid gap-2 sm:grid-cols-[1fr_8rem_auto]">
+                      <Input
+                        aria-label={`Team ${index + 1} name`}
+                        value={team.name}
+                        placeholder="Team name"
+                        onChange={(e) =>
+                          setTeams((current) =>
+                            current.map((row, i) =>
+                              i === index ? { ...row, name: e.target.value } : row
+                            )
+                          )
+                        }
+                      />
+                      <Input
+                        aria-label={`Team ${index + 1} code`}
+                        value={team.code}
+                        placeholder="CODE"
+                        className="uppercase tracking-wide"
+                        onChange={(e) =>
+                          setTeams((current) =>
+                            current.map((row, i) =>
+                              i === index
+                                ? { ...row, code: e.target.value.toUpperCase() }
+                                : row
+                            )
+                          )
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={teams.length <= 1}
+                        onClick={() =>
+                          setTeams((current) => current.filter((_, i) => i !== index))
+                        }
+                      >
+                        Remove
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setTeams((current) => [...current, emptyTeam()])}
+                  >
+                    Add team
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setTeams(defaultTeamsForProfile(orgProfile))}
+                  >
+                    Reset teams
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="space-y-3">
+              <div>
+                <h3 className="text-sm font-medium">Ranks / roles</h3>
+                <FieldHint>
+                  {orgProfile === "sar_volunteer"
+                    ? "Edit the starter role catalog. Mark one entry role for new members."
+                    : "Edit the starter catalog. Mark one entry rank and any shift supervisors used for coverage."}
+                </FieldHint>
+              </div>
+              <ul className="space-y-3">
+                {ranks.map((rank, index) => (
+                  <li key={`rank-${index}`} className="space-y-2 rounded-md border p-3">
+                    <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                      <Input
+                        aria-label={`Rank ${index + 1} name`}
+                        value={rank.name}
+                        placeholder="Rank or role name"
+                        onChange={(e) =>
+                          setRanks((current) =>
+                            current.map((row, i) =>
+                              i === index ? { ...row, name: e.target.value } : row
+                            )
+                          )
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={ranks.length <= 1}
+                        onClick={() =>
+                          setRanks((current) => current.filter((_, i) => i !== index))
+                        }
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={rank.is_entry_rank}
+                          onChange={(e) =>
+                            setRanks((current) =>
+                              current.map((row, i) => ({
+                                ...row,
+                                is_entry_rank:
+                                  i === index ? e.target.checked : e.target.checked ? false : row.is_entry_rank,
+                              }))
+                            )
+                          }
+                        />
+                        Entry rank
+                      </label>
+                      {orgProfile === "fire_career" ? (
+                        <>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={rank.is_shift_supervisor}
+                              onChange={(e) =>
+                                setRanks((current) =>
+                                  current.map((row, i) =>
+                                    i === index
+                                      ? { ...row, is_shift_supervisor: e.target.checked }
+                                      : row
+                                  )
+                                )
+                              }
+                            />
+                            Shift supervisor
+                          </label>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={rank.swing_up_eligible}
+                              onChange={(e) =>
+                                setRanks((current) =>
+                                  current.map((row, i) =>
+                                    i === index
+                                      ? { ...row, swing_up_eligible: e.target.checked }
+                                      : row
+                                  )
+                                )
+                              }
+                            />
+                            Swing-up eligible
+                          </label>
+                        </>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setRanks((current) => [...current, emptyRank(orgProfile)])}
+                >
+                  Add rank
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setRanks(defaultRanksForProfile(orgProfile))}
+                >
+                  Reset ranks
+                </Button>
+              </div>
+            </div>
+
+            {error ? <FieldError>{error}</FieldError> : null}
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => setStep("identity")}>
+                Back
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  const structureError = validateStructure();
+                  if (structureError) {
+                    setError(structureError);
+                    return;
+                  }
+                  setError(null);
+                  setStep("review");
+                }}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
         {step === "review" ? (
           <div className="space-y-4">
             <dl className="grid gap-2 rounded-md border p-4 text-sm sm:grid-cols-[10rem_1fr]">
@@ -313,15 +594,28 @@ function CreateClientWizard() {
               <dd>{name}</dd>
               <dt className="text-muted-foreground">Agency name</dt>
               <dd>{agencyName.trim() || name}</dd>
+              {orgProfile === "sar_volunteer" ? (
+                <>
+                  <dt className="text-muted-foreground">Teams</dt>
+                  <dd>{namedTeams.map((team) => team.name).join(", ") || "—"}</dd>
+                </>
+              ) : null}
+              <dt className="text-muted-foreground">Ranks</dt>
+              <dd>{namedRanks.map((rank) => rank.name).join(", ") || "—"}</dd>
             </dl>
             <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-              {PROFILE_SEED_NOTES[orgProfile].map((note) => (
+              {PROFILE_SEED_NOTES[orgProfile].slice(0, 3).map((note) => (
                 <li key={note}>{note}</li>
               ))}
             </ul>
             {error ? <FieldError>{error}</FieldError> : null}
             <div className="flex gap-2">
-              <Button type="button" variant="outline" disabled={loading} onClick={() => setStep("identity")}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading}
+                onClick={() => setStep("structure")}
+              >
                 Back
               </Button>
               <Button type="button" disabled={loading} onClick={() => void onCreate()}>

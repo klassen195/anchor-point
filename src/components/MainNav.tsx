@@ -407,101 +407,103 @@ export function MainNav({
                 <span className="sr-only">Toggle menu</span>
               </Button>
             </SheetTrigger>
-            <SheetContent side="right">
-              <SheetHeader>
+            <SheetContent side="right" className="flex flex-col overflow-hidden p-0">
+              <SheetHeader className="shrink-0 border-b px-6 py-4 pr-12 text-left">
                 <SheetTitle>Navigation</SheetTitle>
                 <SheetDescription>TrainingLMS menu</SheetDescription>
               </SheetHeader>
-              <div className="mt-8 grid grid-cols-3 items-start gap-3 px-1">
-                {mobileItems.map((item) => (
-                  <NavTile
-                    key={item.href}
-                    item={item}
-                    size="mobile"
-                    active={isActive(item.href)}
-                    onNavigate={() => setMobileOpen(false)}
-                  />
-                ))}
-                {profile && !mustChangePassword ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileOpen(false);
-                        setCustomizeOpen(true);
-                      }}
-                      className="flex flex-col items-center gap-2 rounded-md px-2 py-3 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                    >
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-background">
-                        <SlidersHorizontal className="h-5 w-5" />
-                      </span>
-                      <span className="flex min-h-[2.5rem] items-start justify-center text-center text-xs font-medium leading-tight">
-                        Customize
-                      </span>
-                    </button>
-                    <Link
-                      href="/account"
-                      onClick={() => setMobileOpen(false)}
-                      className="flex flex-col items-center gap-2 rounded-md px-2 py-3 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                    >
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-background">
-                        <UserRound className="h-5 w-5" />
-                      </span>
-                      <span className="flex min-h-[2.5rem] items-start justify-center text-center text-xs font-medium leading-tight">
-                        Account
-                      </span>
-                    </Link>
-                    <Link
-                      href="/ideas"
-                      onClick={() => setMobileOpen(false)}
-                      className={cn(
-                        "flex flex-col items-center gap-2 rounded-md px-2 py-3 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
-                        isActive("/ideas") && "bg-accent text-accent-foreground"
-                      )}
-                    >
-                      <span
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+                <div className="grid grid-cols-3 items-start gap-3 px-1">
+                  {mobileItems.map((item) => (
+                    <NavTile
+                      key={item.href}
+                      item={item}
+                      size="mobile"
+                      active={isActive(item.href)}
+                      onNavigate={() => setMobileOpen(false)}
+                    />
+                  ))}
+                  {profile && !mustChangePassword ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileOpen(false);
+                          setCustomizeOpen(true);
+                        }}
+                        className="flex flex-col items-center gap-2 rounded-md px-2 py-3 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                      >
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-background">
+                          <SlidersHorizontal className="h-5 w-5" />
+                        </span>
+                        <span className="flex min-h-[2.5rem] items-start justify-center text-center text-xs font-medium leading-tight">
+                          Customize
+                        </span>
+                      </button>
+                      <Link
+                        href="/account"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex flex-col items-center gap-2 rounded-md px-2 py-3 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                      >
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-background">
+                          <UserRound className="h-5 w-5" />
+                        </span>
+                        <span className="flex min-h-[2.5rem] items-start justify-center text-center text-xs font-medium leading-tight">
+                          Account
+                        </span>
+                      </Link>
+                      <Link
+                        href="/ideas"
+                        onClick={() => setMobileOpen(false)}
                         className={cn(
-                          "flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-background",
-                          isActive("/ideas") && "border-primary bg-primary text-primary-foreground"
+                          "flex flex-col items-center gap-2 rounded-md px-2 py-3 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
+                          isActive("/ideas") && "bg-accent text-accent-foreground"
                         )}
                       >
-                        <Lightbulb className="h-5 w-5" />
-                      </span>
-                      <span className="flex min-h-[2.5rem] items-start justify-center text-center text-xs font-medium leading-tight">
-                        Ideas
-                      </span>
-                    </Link>
-                  </>
+                        <span
+                          className={cn(
+                            "flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-background",
+                            isActive("/ideas") && "border-primary bg-primary text-primary-foreground"
+                          )}
+                        >
+                          <Lightbulb className="h-5 w-5" />
+                        </span>
+                        <span className="flex min-h-[2.5rem] items-start justify-center text-center text-xs font-medium leading-tight">
+                          Ideas
+                        </span>
+                      </Link>
+                    </>
+                  ) : null}
+                </div>
+                {showDepartmentSwitcher && actingClientId ? (
+                  <div className="mt-6 space-y-3 border-t px-1 pt-4">
+                    <div>
+                      <p className="mb-1 text-xs text-muted-foreground">Department</p>
+                      <DepartmentSwitcher
+                        clients={actingClients}
+                        actingClientId={actingClientId}
+                        className="h-10 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <p className="mb-1 text-xs text-muted-foreground">View as</p>
+                      <PersonSwitcher
+                        people={viewAsPeople}
+                        viewAsProfileId={viewAsProfileId}
+                        className="h-10 text-xs"
+                      />
+                    </div>
+                  </div>
                 ) : null}
               </div>
               {profile ? (
-                <div className="mt-6 space-y-3 border-t pt-4">
-                  {showDepartmentSwitcher && actingClientId ? (
-                    <div className="space-y-3 px-1">
-                      <div>
-                        <p className="mb-1 text-xs text-muted-foreground">Department</p>
-                        <DepartmentSwitcher
-                          clients={actingClients}
-                          actingClientId={actingClientId}
-                          className="h-10 text-xs"
-                        />
-                      </div>
-                      <div>
-                        <p className="mb-1 text-xs text-muted-foreground">View as</p>
-                        <PersonSwitcher
-                          people={viewAsPeople}
-                          viewAsProfileId={viewAsProfileId}
-                          className="h-10 text-xs"
-                        />
-                      </div>
-                    </div>
-                  ) : null}
+                <div className="shrink-0 space-y-3 border-t bg-background px-6 py-4">
                   <div className="flex items-center gap-3 px-1">
                     <Avatar className="h-10 w-10 rounded-md">
                       <AvatarFallback className="rounded-md">{initials}</AvatarFallback>
                     </Avatar>
-                    <div className="flex flex-col">
-                      <span className="text-sm font-medium">{displayName}</span>
+                    <div className="flex min-w-0 flex-col">
+                      <span className="truncate text-sm font-medium">{displayName}</span>
                       {accessLabel ? (
                         <span className="text-xs text-muted-foreground">{accessLabel}</span>
                       ) : null}
@@ -529,15 +531,17 @@ export function MainNav({
                   ) : null}
                   <Button variant="outline" className="w-full" disabled={pending} onClick={handleSignOut}>
                     <LogOut className="mr-2 h-4 w-4" />
-                    Sign out
+                    {pending ? "Signing out..." : "Sign out"}
                   </Button>
                 </div>
               ) : (
-                <Button asChild className="mt-6 w-full">
-                  <Link href="/login" onClick={() => setMobileOpen(false)}>
-                    Sign in
-                  </Link>
-                </Button>
+                <div className="shrink-0 border-t px-6 py-4">
+                  <Button asChild className="w-full">
+                    <Link href="/login" onClick={() => setMobileOpen(false)}>
+                      Sign in
+                    </Link>
+                  </Button>
+                </div>
               )}
             </SheetContent>
           </Sheet>

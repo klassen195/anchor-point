@@ -100,6 +100,7 @@ export function PersonnelEditForm({
   pdipEnabled = false,
   canVerifyLanguages = false,
   asAdminEditor = true,
+  usesShifts = true,
 }: {
   person: PersonnelProfile;
   viewerId: string;
@@ -130,6 +131,8 @@ export function PersonnelEditForm({
   canVerifyLanguages?: boolean;
   /** Full admin editor (work, security, credentials). Self editors only get demographics + languages. */
   asAdminEditor?: boolean;
+  /** Career-fire platoon shifts / swing-up. Off for SAR volunteer orgs. */
+  usesShifts?: boolean;
 }) {
   const { config, labelForPersonnelShift } = useShiftHelpers();
   const shiftOptions = personnelShiftsForSchedule(config);
@@ -199,12 +202,12 @@ export function PersonnelEditForm({
           lastName,
           rank: rank || null,
           jobTitle: useTitle ? jobTitle || null : null,
-          swingUp,
+          swingUp: usesShifts ? swingUp : [],
           rankPromotedOn: effectiveRankPromotedOn(rank, rankPromotedOn || null, hireDate || null, rankCatalog),
           employeeNumber: employeeNumber || null,
           phone: phone ? formatPhoneInput(phone) || null : null,
           hireDate: hireDate || null,
-          shift: shift || null,
+          shift: usesShifts ? shift || null : null,
           homeAddress: serializePostalAddress(homeAddress),
           emergencyContacts: emergencyContacts || null,
           hrInfo: hrInfo || null,
@@ -575,37 +578,39 @@ export function PersonnelEditForm({
                   />
                 </div>
               ) : null}
-              <div className="space-y-2 sm:col-span-2">
-                <FieldLabel>Swing up</FieldLabel>
-                <p className="text-xs text-muted-foreground">
-                  Select every rank this person is qualified to work above their promoted rank.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {swingUpOptions.map((option) => {
-                    const checked = swingUp.includes(option);
-                    return (
-                      <label
-                        key={option}
-                        className="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm"
-                      >
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 rounded border"
-                          checked={checked}
-                          onChange={(e) => {
-                            setSwingUp((prev) =>
-                              e.target.checked
-                                ? [...prev, option]
-                                : prev.filter((r) => r !== option)
-                            );
-                          }}
-                        />
-                        {option}
-                      </label>
-                    );
-                  })}
+              {usesShifts ? (
+                <div className="space-y-2 sm:col-span-2">
+                  <FieldLabel>Swing up</FieldLabel>
+                  <p className="text-xs text-muted-foreground">
+                    Select every rank this person is qualified to work above their promoted rank.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {swingUpOptions.map((option) => {
+                      const checked = swingUp.includes(option);
+                      return (
+                        <label
+                          key={option}
+                          className="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm"
+                        >
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 rounded border"
+                            checked={checked}
+                            onChange={(e) => {
+                              setSwingUp((prev) =>
+                                e.target.checked
+                                  ? [...prev, option]
+                                  : prev.filter((r) => r !== option)
+                              );
+                            }}
+                          />
+                          {option}
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              ) : null}
               {rankShowsPromotionDate(rank, rankCatalog) && !currentRankBehavior.title_only ? (
                 <div className="space-y-2">
                   <FieldLabel htmlFor="rankPromotedOn">Promoted to this rank</FieldLabel>
@@ -618,21 +623,23 @@ export function PersonnelEditForm({
                   />
                 </div>
               ) : null}
-              <div className="space-y-2">
-                <FieldLabel htmlFor="shift">Shift</FieldLabel>
-                <Select
-                  id="shift"
-                  value={shift}
-                  onChange={(e) => setShift(e.target.value as PersonnelShift | "")}
-                >
-                  <option value="">Not set</option>
-                  {shiftOptions.map((option) => (
-                    <option key={option} value={option}>
-                      {labelForPersonnelShift(option)}
-                    </option>
-                  ))}
-                </Select>
-              </div>
+              {usesShifts ? (
+                <div className="space-y-2">
+                  <FieldLabel htmlFor="shift">Shift</FieldLabel>
+                  <Select
+                    id="shift"
+                    value={shift}
+                    onChange={(e) => setShift(e.target.value as PersonnelShift | "")}
+                  >
+                    <option value="">Not set</option>
+                    {shiftOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {labelForPersonnelShift(option)}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              ) : null}
               <div className="space-y-2">
                 <FieldLabel htmlFor="employeeNumber">Employee number</FieldLabel>
                 <Input
@@ -655,7 +662,9 @@ export function PersonnelEditForm({
                   />
               </div>
               <div className="space-y-2">
-                <FieldLabel htmlFor="location">Primary station / location</FieldLabel>
+                <FieldLabel htmlFor="location">
+                  {usesShifts ? "Primary station / location" : "Primary base / location"}
+                </FieldLabel>
                 <Select
                   id="location"
                   value={primaryLocationId}
@@ -686,8 +695,9 @@ export function PersonnelEditForm({
                     ))}
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Captains are assigned here. Battalion Chiefs automatically supervise everyone on
-                  their shift.
+                  {usesShifts
+                    ? "Captains are assigned here. Battalion Chiefs automatically supervise everyone on their shift."
+                    : "Assign a team lead or mentor as the direct supervisor when needed."}
                 </p>
               </div>
               <div className="space-y-2">

@@ -293,6 +293,15 @@ export function movePersonnelCertificationLayout(
   return [...rest.slice(0, insertAt), ...block, ...rest.slice(insertAt)];
 }
 
+export type PersonnelRecognitionAward = {
+  id: string;
+  name: string;
+  section: string;
+  sort_order: number;
+  ribbon_src: string | null;
+  is_active: boolean;
+};
+
 export type PersonnelRecognition = {
   id: string;
   profile_id: string;
@@ -301,10 +310,11 @@ export type PersonnelRecognition = {
   notes: string | null;
   created_by: string | null;
   created_at: string;
+  award: PersonnelRecognitionAward | null;
 };
 
 export const PERSONNEL_RECOGNITION_SELECT =
-  "id, profile_id, award_id, awarded_on, notes, created_by, created_at";
+  "id, profile_id, award_id, awarded_on, notes, created_by, created_at, award:recognition_awards(id, name, section, sort_order, ribbon_src, is_active)";
 
 export type PersonnelLanguage = {
   id: string;

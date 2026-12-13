@@ -95,7 +95,8 @@ function defaultModuleEnabled(module_key: ClientModuleKey): boolean {
     module_key !== "access_pdip" &&
     module_key !== "access_signage" &&
     module_key !== "access_station_supplies" &&
-    module_key !== "access_callouts"
+    module_key !== "access_callouts" &&
+    module_key !== "approval_tracker"
   );
 }
 
