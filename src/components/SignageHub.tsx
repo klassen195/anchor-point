@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, ExternalLink, RefreshCw } from "lucide-react";
 import {
@@ -47,17 +47,43 @@ export function SignageHub({ integration, rooms, displays, locations }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revealedUrl, setRevealedUrl] = useState<{ id: string; url: string } | null>(null);
+  /** Displays that gained a recoverable token this session (after rotate/create). */
+  const [recoverableIds, setRecoverableIds] = useState<string[]>([]);
 
   const activeRooms = useMemo(() => rooms.filter((r) => r.is_active), [rooms]);
 
-  function run(action: () => Promise<void>, success?: string) {
+  function canShowUrl(display: SignageDisplay) {
+    return display.has_recoverable_token || recoverableIds.includes(display.id);
+  }
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("signage-reveal");
+      if (!raw) return;
+      sessionStorage.removeItem("signage-reveal");
+      const parsed = JSON.parse(raw) as { id?: string; url?: string };
+      if (parsed.id && parsed.url) {
+        setRevealedUrl({ id: parsed.id, url: parsed.url });
+        setRecoverableIds((prev) => (prev.includes(parsed.id!) ? prev : [...prev, parsed.id!]));
+      }
+    } catch {
+      // Ignore corrupt session values.
+    }
+  }, []);
+
+  function run(
+    action: () => Promise<void>,
+    success?: string,
+    options?: { refresh?: boolean }
+  ) {
+    const shouldRefresh = options?.refresh !== false;
     setError(null);
     setMessage(null);
     startTransition(async () => {
       try {
         await action();
         if (success) setMessage(success);
-        router.refresh();
+        if (shouldRefresh) router.refresh();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Something went wrong");
       }
@@ -292,9 +318,15 @@ export function SignageHub({ integration, rooms, displays, locations }: Props) {
             onCreate={(input) =>
               run(async () => {
                 const result = await createSignageDisplay(input);
-                setRevealedUrl({ id: result.display.id, url: result.url });
-                setMessage("Display created. Copy the BrightSign URL below. You can view it again any time with Show URL.");
-              })
+                try {
+                  sessionStorage.setItem(
+                    "signage-reveal",
+                    JSON.stringify({ id: result.display.id, url: result.url })
+                  );
+                } catch {
+                  setRevealedUrl({ id: result.display.id, url: result.url });
+                }
+              }, "Display created. Copy the BrightSign URL below. You can view it again any time with Show URL.")
             }
           />
 
@@ -336,29 +368,35 @@ export function SignageHub({ integration, rooms, displays, locations }: Props) {
                   rooms={rooms}
                   pending={pending}
                   revealedUrl={revealedUrl?.id === display.id ? revealedUrl.url : null}
+                  canShowUrl={canShowUrl(display)}
                   onSave={(input) =>
                     run(async () => {
                       await updateSignageDisplay(display.id, input);
                     }, "Display updated.")
                   }
                   onShowUrl={() =>
-                    run(async () => {
-                      const result = await getSignageDisplayUrl(display.id);
-                      if (!result.url) {
-                        throw new Error(
-                          "This display was created before URLs could be viewed. Click Rotate URL once, then update the player with the new URL."
-                        );
-                      }
-                      setRevealedUrl({ id: display.id, url: result.url });
-                    })
+                    run(
+                      async () => {
+                        const result = await getSignageDisplayUrl(display.id);
+                        setRevealedUrl({ id: display.id, url: result.url });
+                      },
+                      "BrightSign URL revealed.",
+                      { refresh: false }
+                    )
                   }
                   onHideUrl={() => setRevealedUrl(null)}
                   onRotate={() =>
-                    run(async () => {
-                      const result = await rotateSignageDisplayToken(display.id);
-                      setRevealedUrl({ id: display.id, url: result.url });
-                      setMessage("Token rotated. Update the BrightSign player with the new URL.");
-                    })
+                    run(
+                      async () => {
+                        const result = await rotateSignageDisplayToken(display.id);
+                        setRecoverableIds((prev) =>
+                          prev.includes(display.id) ? prev : [...prev, display.id]
+                        );
+                        setRevealedUrl({ id: display.id, url: result.url });
+                      },
+                      "Token rotated. Update the BrightSign player with the new URL.",
+                      { refresh: false }
+                    )
                   }
                   onDelete={() =>
                     run(async () => {
@@ -569,6 +607,7 @@ function DisplayRow({
   rooms,
   pending,
   revealedUrl,
+  canShowUrl,
   onSave,
   onShowUrl,
   onHideUrl,
@@ -579,6 +618,7 @@ function DisplayRow({
   rooms: SignageRoom[];
   pending: boolean;
   revealedUrl: string | null;
+  canShowUrl: boolean;
   onShowUrl: () => void;
   onHideUrl: () => void;
   onSave: (input: {
@@ -688,10 +728,15 @@ function DisplayRow({
             Copy this from the live site, not localhost, so the BrightSign player can reach it.
           </FieldHint>
         </div>
-      ) : (
+      ) : canShowUrl ? (
         <FieldHint>
           Click Show URL to view the BrightSign URL. Rotate URL mints a new one and stops the old one
           working.
+        </FieldHint>
+      ) : (
+        <FieldHint>
+          No recoverable URL yet. Click Rotate URL once to enable Show URL, then update the BrightSign
+          player with the new link.
         </FieldHint>
       )}
       <div className="flex flex-wrap gap-2">
@@ -711,7 +756,13 @@ function DisplayRow({
         >
           Save
         </Button>
-        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onShowUrl}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={pending || !canShowUrl}
+          onClick={onShowUrl}
+        >
           Show URL
         </Button>
         <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onRotate}>

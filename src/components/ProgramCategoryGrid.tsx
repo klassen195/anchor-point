@@ -1,17 +1,18 @@
 import Link from "next/link";
 import { GraduationCap } from "lucide-react";
-import { tagLabel, programTags } from "@/lib/labels";
-import type { ProgramTag } from "@/lib/training-lms-types";
+import type { ProgramTagDefinition } from "@/lib/program-tag-types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 
 export function ProgramCategoryGrid({
+  catalog,
   programCounts,
   basePath = "/programs",
 }: {
+  catalog: ProgramTagDefinition[];
   programCounts: Map<string, number>;
   basePath?: string;
 }) {
-  const tagsWithPrograms = programTags.filter((tag) => (programCounts.get(tag) ?? 0) > 0);
+  const tagsWithPrograms = catalog.filter((tag) => (programCounts.get(tag.slug) ?? 0) > 0);
 
   if (tagsWithPrograms.length === 0) {
     return (
@@ -25,14 +26,14 @@ export function ProgramCategoryGrid({
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {tagsWithPrograms.map((tag) => {
-        const count = programCounts.get(tag) ?? 0;
+        const count = programCounts.get(tag.slug) ?? 0;
         return (
-          <Link key={tag} href={`${basePath}?tag=${tag}`}>
+          <Link key={tag.id} href={`${basePath}?tag=${tag.slug}`}>
             <Card className="h-full cursor-pointer transition-shadow hover:shadow-lg">
               <CardHeader>
                 <CardTitle className="flex items-center gap-3 text-xl">
                   <GraduationCap className="h-6 w-6 text-primary" />
-                  {tagLabel(tag as ProgramTag)}
+                  {tag.name}
                 </CardTitle>
               </CardHeader>
               <CardContent>

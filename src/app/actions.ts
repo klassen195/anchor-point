@@ -14,13 +14,17 @@ import { isPlatformAdminFromUser } from "@/lib/platform-admin";
 import { createSupabaseServiceClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isMissingTrainingLmsTables, supabaseErrorMessage } from "@/lib/supabase/errors";
-import { programTags } from "@/lib/labels";
-import type { ProgramStatus, ProgramTag } from "@/lib/training-lms-types";
+import type { ProgramStatus } from "@/lib/training-lms-types";
+import { listProgramTagDefinitions } from "@/lib/program-tags";
 import { buildModuleResourceStoragePath, normalizeWebsiteUrl, parseYouTubeVideoId } from "@/lib/module-resources";
 import { scorePercent, shuffleArray } from "@/lib/quiz";
 import { loadQuizAttemptReview } from "@/lib/quiz-data";
 import { assertCapability } from "@/lib/capability-access";
 import { replaceProfilePermissionLevels } from "@/lib/permission-levels";
+import {
+  enrollActiveTaskbookHoldersInModule,
+  userHasActiveTaskbookForType,
+} from "@/lib/taskbook-programs";
 import type { ModuleResourceType, QuizReviewItem } from "@/lib/training-lms-types";
 
 function throwIfDbError(error: import("@supabase/supabase-js").PostgrestError | null) {
@@ -260,9 +264,36 @@ export async function setAccountPassword(input: { password: string; confirmPassw
   return { success: true as const };
 }
 
+async function assertProgramTaskbookUnlocked(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  userId: string,
+  programId: string
+) {
+  const { data: program, error } = await supabase
+    .from("programs")
+    .select("id, taskbook_type_id")
+    .eq("id", programId)
+    .maybeSingle();
+  throwIfDbError(error);
+  if (!program) throw new Error("Program not found.");
+  if (!program.taskbook_type_id) return;
+
+  const unlocked = await userHasActiveTaskbookForType(
+    supabase,
+    userId,
+    program.taskbook_type_id as string
+  );
+  if (!unlocked) {
+    throw new Error(
+      "This program unlocks after the linked taskbook is issued. Ask a supervisor if you need it issued."
+    );
+  }
+}
+
 export async function enrollInModule(input: { programId: string; moduleId: string }) {
   await assertCapability("self_enroll");
   const { supabase, userId } = await requireAuthUserId();
+  await assertProgramTaskbookUnlocked(supabase, userId, input.programId);
   const { error } = await supabase.from("module_enrollments").upsert(
     {
       module_id: input.moduleId,
@@ -281,6 +312,7 @@ export async function enrollInModule(input: { programId: string; moduleId: strin
 export async function enrollInProgram(input: { programId: string }) {
   await assertCapability("self_enroll");
   const { supabase, userId } = await requireAuthUserId();
+  await assertProgramTaskbookUnlocked(supabase, userId, input.programId);
 
   const { data: programModuleRows, error: moduleError } = await supabase
     .from("program_modules")
@@ -453,28 +485,39 @@ export async function setResourceComplete(input: {
   revalidateModuleViews(input.programId, input.moduleId);
 }
 
-function normalizeProgramTags(tags: ProgramTag[]): ProgramTag[] {
-  const unique = [...new Set(tags)].filter((tag) => programTags.includes(tag));
-  if (unique.length === 0) {
+async function normalizeProgramTagIds(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, tagIds: string[]) {
+  const unique = [...new Set(tagIds.map((id) => id.trim()).filter(Boolean))];
+  const { rows: catalog, error } = await listProgramTagDefinitions(supabase, { activeOnly: true });
+  if (error) throw new Error(error.message);
+  if (catalog.length === 0) {
+    if (unique.length > 0) throw new Error("No program tags are defined for this organization yet.");
+    return [] as string[];
+  }
+  const allowed = new Set(catalog.map((row) => row.id));
+  const selected = unique.filter((id) => allowed.has(id));
+  if (selected.length === 0) {
     throw new Error("Select at least one tag");
   }
-  return programTags.filter((tag) => unique.includes(tag));
+  return catalog.filter((row) => selected.includes(row.id)).map((row) => row.id);
 }
 
 export async function createProgram(input: {
   title: string;
   description: string;
-  tags: ProgramTag[];
+  tags: string[];
   status: ProgramStatus;
+  taskbookTypeId?: string | null;
 }) {
-  const tags = normalizeProgramTags(input.tags);
   const { supabase, userId } = await requireAuthUserId();
+  const tagIds = await normalizeProgramTagIds(supabase, input.tags);
+  const taskbookTypeId = input.taskbookTypeId?.trim() || null;
   const { data, error } = await supabase
     .from("programs")
     .insert({
       title: input.title,
       description: input.description || null,
       status: input.status,
+      taskbook_type_id: taskbookTypeId,
       created_by: userId,
     })
     .select("id")
@@ -482,13 +525,15 @@ export async function createProgram(input: {
   throwIfDbError(error);
   if (!data) throw new Error("Failed to create program");
 
-  const { error: tagsError } = await supabase.from("program_tags").insert(
-    tags.map((tag) => ({
-      program_id: data.id,
-      tag,
-    }))
-  );
-  throwIfDbError(tagsError);
+  if (tagIds.length > 0) {
+    const { error: tagsError } = await supabase.from("program_tags").insert(
+      tagIds.map((tag_id) => ({
+        program_id: data.id,
+        tag_id,
+      }))
+    );
+    throwIfDbError(tagsError);
+  }
 
   revalidatePath("/programs");
   revalidatePath("/programs/manage");
@@ -499,17 +544,20 @@ export async function updateProgram(input: {
   id: string;
   title: string;
   description: string;
-  tags: ProgramTag[];
+  tags: string[];
   status: ProgramStatus;
+  taskbookTypeId?: string | null;
 }) {
-  const tags = normalizeProgramTags(input.tags);
   const { supabase } = await requireAuthUserId();
+  const tagIds = await normalizeProgramTagIds(supabase, input.tags);
+  const taskbookTypeId = input.taskbookTypeId?.trim() || null;
   const { error } = await supabase
     .from("programs")
     .update({
       title: input.title,
       description: input.description || null,
       status: input.status,
+      taskbook_type_id: taskbookTypeId,
     })
     .eq("id", input.id);
   throwIfDbError(error);
@@ -517,13 +565,15 @@ export async function updateProgram(input: {
   const { error: deleteError } = await supabase.from("program_tags").delete().eq("program_id", input.id);
   throwIfDbError(deleteError);
 
-  const { error: tagsError } = await supabase.from("program_tags").insert(
-    tags.map((tag) => ({
-      program_id: input.id,
-      tag,
-    }))
-  );
-  throwIfDbError(tagsError);
+  if (tagIds.length > 0) {
+    const { error: tagsError } = await supabase.from("program_tags").insert(
+      tagIds.map((tag_id) => ({
+        program_id: input.id,
+        tag_id,
+      }))
+    );
+    throwIfDbError(tagsError);
+  }
 
   revalidatePath("/programs");
   revalidatePath("/programs/manage");
@@ -553,6 +603,13 @@ export async function addModule(input: {
     sort_order: input.sortOrder,
   });
   throwIfDbError(linkError);
+
+  const { error: holderEnrollError } = await enrollActiveTaskbookHoldersInModule({
+    programId: input.programId,
+    moduleId,
+  });
+  if (holderEnrollError) throw new Error(holderEnrollError);
+
   revalidatePath(`/programs/${input.programId}/edit`);
   revalidatePath(`/programs/${input.programId}/edit/modules/${moduleId}`);
   revalidatePath(`/programs/${input.programId}`);
@@ -572,6 +629,13 @@ export async function linkModuleToProgram(input: {
     sort_order: input.sortOrder,
   });
   throwIfDbError(error);
+
+  const { error: holderEnrollError } = await enrollActiveTaskbookHoldersInModule({
+    programId: input.programId,
+    moduleId: input.moduleId,
+  });
+  if (holderEnrollError) throw new Error(holderEnrollError);
+
   revalidatePath(`/programs/${input.programId}/edit`);
   revalidatePath(`/programs/${input.programId}`);
 }

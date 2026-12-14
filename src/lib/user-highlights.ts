@@ -171,7 +171,7 @@ export function countProgramsByTag(programs: Program[]) {
   const counts = new Map<string, number>();
   for (const program of programs) {
     for (const tag of program.tags) {
-      counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      counts.set(tag.slug, (counts.get(tag.slug) ?? 0) + 1);
     }
   }
   return counts;

@@ -22,8 +22,10 @@ import {
   isSignageDisplayKind,
   isSignageLayoutKey,
   layoutsForKind,
+  toPublicSignageDisplay,
   type SignageDisplay,
   type SignageDisplayKind,
+  type SignageDisplayRow,
   type SignageIntegration,
   type SignageIntegrationPublic,
   type SignageLayoutKey,
@@ -289,7 +291,7 @@ export async function createSignageDisplay(input: {
   const origin = await originFromHeaders();
   revalidatePath("/signage");
   return {
-    display: data as SignageDisplay,
+    display: toPublicSignageDisplay(data as SignageDisplayRow),
     token,
     url: `${origin}/signage/view/${token}`,
   };
@@ -320,7 +322,7 @@ export async function updateSignageDisplay(
   if (existingError) throw new Error(supabaseErrorMessage(existingError));
   if (!existing) throw new Error("Display not found.");
 
-  const kind = (existing as SignageDisplay).kind;
+  const kind = (existing as SignageDisplayRow).kind;
   if (!layoutsForKind(kind).includes(input.layoutKey)) {
     throw new Error("Invalid layout for this display type.");
   }
@@ -346,7 +348,7 @@ export async function updateSignageDisplay(
   throwIfMissing(error);
   if (error) throw new Error(supabaseErrorMessage(error));
   revalidatePath("/signage");
-  return data as SignageDisplay;
+  return toPublicSignageDisplay(data as SignageDisplayRow);
 }
 
 export async function rotateSignageDisplayToken(
@@ -368,10 +370,9 @@ export async function rotateSignageDisplayToken(
 }
 
 /**
- * Returns the display's current kiosk URL, or null when the token was minted before URLs could be
- * stored (rotate once to enable viewing).
+ * Returns the display's current kiosk URL. Displays minted before URL storage need one rotate.
  */
-export async function getSignageDisplayUrl(id: string): Promise<{ url: string | null }> {
+export async function getSignageDisplayUrl(id: string): Promise<{ url: string }> {
   await requireClientId();
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
@@ -384,13 +385,17 @@ export async function getSignageDisplayUrl(id: string): Promise<{ url: string | 
   if (!data) throw new Error("Display not found.");
 
   const encrypted = (data as { token_encrypted: string | null }).token_encrypted?.trim();
-  if (!encrypted) return { url: null };
+  if (!encrypted) {
+    throw new Error(
+      "No recoverable URL yet. Click Rotate URL once to enable Show URL, then update the BrightSign player with the new link."
+    );
+  }
 
   let token: string;
   try {
     token = decryptSecret(encrypted);
   } catch {
-    throw new Error("Could not read the stored URL. Rotate the URL to mint a new one.");
+    throw new Error("Could not read the stored URL. Rotate the URL once to mint a new one.");
   }
   const origin = await originFromHeaders();
   return { url: `${origin}/signage/view/${token}` };

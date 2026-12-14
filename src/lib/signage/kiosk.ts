@@ -4,7 +4,7 @@ import {
   SIGNAGE_DISPLAY_SELECT,
   SIGNAGE_EVENT_SELECT,
   SIGNAGE_ROOM_SELECT,
-  type SignageDisplay,
+  type SignageDisplayRow,
   type SignageEvent,
   type SignageRoom,
 } from "@/lib/signage-types";
@@ -14,20 +14,22 @@ export type KioskRoomPayload = {
   events: SignageEvent[];
 };
 
+export type KioskDisplayPublic = Omit<SignageDisplayRow, "token_hash" | "token_encrypted">;
+
 export type KioskPayload = {
-  display: Omit<SignageDisplay, "token_hash">;
+  display: KioskDisplayPublic;
   rooms: KioskRoomPayload[];
   generatedAt: string;
 };
 
-function roomIdsForDisplay(display: SignageDisplay): string[] {
+function roomIdsForDisplay(display: SignageDisplayRow): string[] {
   if (display.kind === "room") {
     return display.room_id ? [display.room_id] : [];
   }
   return display.room_ids ?? [];
 }
 
-function publicDisplay(display: SignageDisplay): Omit<SignageDisplay, "token_hash"> {
+function publicDisplay(display: SignageDisplayRow): KioskDisplayPublic {
   return {
     id: display.id,
     client_id: display.client_id,
@@ -57,7 +59,7 @@ export async function loadKioskByToken(token: string): Promise<KioskPayload | nu
   if (error) throw error;
   if (!display) return null;
 
-  const displayRow = display as SignageDisplay;
+  const displayRow = display as SignageDisplayRow;
   const ids = roomIdsForDisplay(displayRow);
   if (ids.length === 0) {
     return {

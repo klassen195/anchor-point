@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BookOpen, Pencil, PlayCircle } from "lucide-react";
+import { BookOpen, Lock, Pencil, PlayCircle } from "lucide-react";
 import { isAdmin, requireUserProfile } from "@/lib/auth";
 import { getProfileCapabilities } from "@/lib/capability-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -17,12 +17,12 @@ import { ProgramModuleList } from "@/components/ProgramModuleList";
 import { HighlightStarButton } from "@/components/HighlightStarButton";
 import { ProgressBar } from "@/components/ProgressBar";
 import { programEnrollmentLabel, programEnrollmentSummary } from "@/lib/program-enrollment-status";
-import { tagLabel } from "@/lib/labels";
 import {
   mapProgramRow,
   PROGRAM_WITH_TAGS_SELECT,
   type ProgramQueryRow,
 } from "@/lib/program-tags";
+import { userHasActiveTaskbookForType } from "@/lib/taskbook-programs";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 
@@ -49,14 +49,23 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
 
   const modules = programModulesFromRows(programModuleRows);
   const typedProgram = mapProgramRow(program as ProgramQueryRow);
+  const isAuthorOrAdmin =
+    typedProgram.created_by === profile.id || isAdmin(profile);
+  const taskbookLocked =
+    Boolean(typedProgram.taskbook_type_id) &&
+    !isAuthorOrAdmin &&
+    !(await userHasActiveTaskbookForType(
+      supabase,
+      profile.id,
+      typedProgram.taskbook_type_id as string
+    ));
   const canOpenModules =
-    typedProgram.status === "published" ||
-    typedProgram.created_by === profile.id ||
-    isAdmin(profile);
+    !taskbookLocked &&
+    (typedProgram.status === "published" || isAuthorOrAdmin);
   const canEdit =
     isAdmin(profile) ||
     (caps.author_training && typedProgram.created_by === profile.id);
-  const showSelfEnroll = canOpenModules && caps.self_enroll;
+  const showSelfEnroll = canOpenModules && caps.self_enroll && !taskbookLocked;
 
   const moduleIds = modules.map((m) => m.id);
   const moduleProgress = await loadProgramModuleProgress(supabase, profile.id, moduleIds);
@@ -74,10 +83,19 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
           <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
               {typedProgram.tags.map((tag) => (
-                <Badge key={tag} variant="outline">
-                  {tagLabel(tag)}
+                <Badge key={tag.id} variant="outline">
+                  {tag.name}
                 </Badge>
               ))}
+              {typedProgram.taskbook_type ? (
+                <Badge variant="outline">Requires {typedProgram.taskbook_type.name}</Badge>
+              ) : null}
+              {taskbookLocked ? (
+                <Badge variant="secondary" className="gap-1">
+                  <Lock className="h-3 w-3" />
+                  Locked
+                </Badge>
+              ) : null}
               <Badge variant="secondary" className="capitalize">
                 {typedProgram.status}
               </Badge>
@@ -139,7 +157,17 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
           </div>
         ) : null}
 
-        {showSelfEnroll ? (
+        {taskbookLocked ? (
+          <div className="mb-8 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+            <p className="font-medium">This program is locked</p>
+            <p className="mt-1 text-amber-900/80">
+              It unlocks when your{" "}
+              {typedProgram.taskbook_type?.name ?? "linked"} taskbook is issued. A supervisor or
+              admin can issue it from your personnel file; you are enrolled automatically after
+              that.
+            </p>
+          </div>
+        ) : showSelfEnroll ? (
           <>
             <ProgramEnrollmentPanel
               programId={id}

@@ -1,33 +1,30 @@
 import Link from "next/link";
-import { tagLabel, programTags } from "@/lib/labels";
-import type { ProgramTag } from "@/lib/training-lms-types";
+import type { ProgramTagDefinition } from "@/lib/program-tag-types";
 import { Badge } from "@/components/ui/Badge";
 
 export function ProgramCategoryFilters({
+  catalog,
   basePath,
-  activeCategory,
   activeTag,
 }: {
+  catalog: ProgramTagDefinition[];
   basePath: string;
-  activeCategory?: ProgramTag;
-  activeTag?: ProgramTag;
+  activeTag?: string;
 }) {
-  const selected = activeTag ?? activeCategory;
-
   return (
     <div className="mb-8 flex flex-wrap gap-2">
       <Link href={basePath}>
-        <Badge variant={!selected ? "default" : "outline"} className="cursor-pointer px-3 py-1.5">
+        <Badge variant={!activeTag ? "default" : "outline"} className="cursor-pointer px-3 py-1.5">
           All
         </Badge>
       </Link>
-      {programTags.map((tag) => (
-        <Link key={tag} href={`${basePath}?tag=${tag}`}>
+      {catalog.map((tag) => (
+        <Link key={tag.id} href={`${basePath}?tag=${tag.slug}`}>
           <Badge
-            variant={selected === tag ? "default" : "outline"}
+            variant={activeTag === tag.slug || activeTag === tag.id ? "default" : "outline"}
             className="cursor-pointer px-3 py-1.5"
           >
-            {tagLabel(tag)}
+            {tag.name}
           </Badge>
         </Link>
       ))}

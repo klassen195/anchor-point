@@ -3,9 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
+import Link from "next/link";
 import { addModule, linkModuleToProgram, updateProgram } from "@/app/actions";
-import { programTags, tagLabel } from "@/lib/labels";
-import type { Module, Program, ProgramModuleEntry, ProgramStatus, ProgramTag } from "@/lib/training-lms-types";
+import type { ProgramTagDefinition } from "@/lib/program-tag-types";
+import type { Module, Program, ProgramModuleEntry, ProgramStatus } from "@/lib/training-lms-types";
 import { ProgramModuleSortableList } from "@/components/ProgramModuleSortableList";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -14,11 +15,15 @@ import { Input, Select, Textarea } from "@/components/ui/Input";
 
 export function EditProgramForm({
   program,
+  tagCatalog,
+  taskbookTypes = [],
   modules,
   linkableModules,
   editableModuleIds,
 }: {
   program: Program;
+  tagCatalog: ProgramTagDefinition[];
+  taskbookTypes?: { id: string; name: string }[];
   modules: ProgramModuleEntry[];
   linkableModules: Module[];
   editableModuleIds: string[];
@@ -26,16 +31,18 @@ export function EditProgramForm({
   const router = useRouter();
   const [title, setTitle] = useState(program.title);
   const [description, setDescription] = useState(program.description ?? "");
-  const [tags, setTags] = useState<ProgramTag[]>(program.tags);
+  const [tags, setTags] = useState<string[]>(() => program.tags.map((tag) => tag.id));
+  const [taskbookTypeId, setTaskbookTypeId] = useState(program.taskbook_type_id ?? "");
   const [status, setStatus] = useState<ProgramStatus>(program.status);
   const [pending, startTransition] = useTransition();
+  const requiresTags = tagCatalog.length > 0;
 
   const [newModuleTitle, setNewModuleTitle] = useState("");
   const [linkModuleId, setLinkModuleId] = useState("");
 
-  function toggleTag(tag: ProgramTag) {
+  function toggleTag(tagId: string) {
     setTags((current) =>
-      current.includes(tag) ? current.filter((value) => value !== tag) : [...current, tag]
+      current.includes(tagId) ? current.filter((value) => value !== tagId) : [...current, tagId]
     );
   }
 
@@ -50,8 +57,17 @@ export function EditProgramForm({
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (tags.length === 0) return;
-              startTransition(() => updateProgram({ id: program.id, title, description, tags, status }));
+              if (requiresTags && tags.length === 0) return;
+              startTransition(() =>
+                updateProgram({
+                  id: program.id,
+                  title,
+                  description,
+                  tags,
+                  status,
+                  taskbookTypeId: taskbookTypeId || null,
+                })
+              );
             }}
           >
             <div className="space-y-2">
@@ -69,23 +85,51 @@ export function EditProgramForm({
             </div>
             <fieldset className="space-y-2">
               <legend className="block text-sm font-medium text-foreground">Tags</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {programTags.map((tag) => (
-                  <label key={tag} className="flex cursor-pointer items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={tags.includes(tag)}
-                      onChange={() => toggleTag(tag)}
-                      className="h-4 w-4 rounded border-input"
-                    />
-                    {tagLabel(tag)}
-                  </label>
-                ))}
-              </div>
-              {tags.length === 0 ? (
+              {tagCatalog.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No tags defined yet.{" "}
+                  <Link href="/admin/program-tags" className="underline underline-offset-2">
+                    Add tags in Admin
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {tagCatalog.map((tag) => (
+                    <label key={tag.id} className="flex cursor-pointer items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={tags.includes(tag.id)}
+                        onChange={() => toggleTag(tag.id)}
+                        className="h-4 w-4 rounded border-input"
+                      />
+                      {tag.name}
+                    </label>
+                  ))}
+                </div>
+              )}
+              {requiresTags && tags.length === 0 ? (
                 <p className="text-sm text-destructive">Select at least one tag.</p>
               ) : null}
             </fieldset>
+            <div className="space-y-2">
+              <FieldLabel htmlFor="edit-taskbook-type">Requires taskbook</FieldLabel>
+              <Select
+                id="edit-taskbook-type"
+                value={taskbookTypeId}
+                onChange={(e) => setTaskbookTypeId(e.target.value)}
+              >
+                <option value="">None — open to catalog</option>
+                {taskbookTypes.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </Select>
+              <p className="text-sm text-muted-foreground">
+                Locked until that taskbook is issued; issue/approve enrolls the person automatically.
+              </p>
+            </div>
             <div className="space-y-2">
               <FieldLabel htmlFor="edit-status">Status</FieldLabel>
               <Select id="edit-status" value={status} onChange={(e) => setStatus(e.target.value as ProgramStatus)}>
@@ -94,7 +138,7 @@ export function EditProgramForm({
                 <option value="archived">Archived</option>
               </Select>
             </div>
-            <Button type="submit" disabled={pending || tags.length === 0}>
+            <Button type="submit" disabled={pending || (requiresTags && tags.length === 0)}>
               {pending ? "Saving..." : "Save program"}
             </Button>
           </form>

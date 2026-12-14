@@ -2,9 +2,8 @@
 
 import { motion } from "framer-motion";
 import Link from "next/link";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Lock } from "lucide-react";
 import type { Program } from "@/lib/training-lms-types";
-import { tagLabel } from "@/lib/labels";
 import { programEnrollmentLabel } from "@/lib/program-enrollment-status";
 import { HighlightStarButton } from "@/components/HighlightStarButton";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -18,6 +17,7 @@ export function ProgramCard({
   enrolledCount = 0,
   highlighted = false,
   showStar = false,
+  locked = false,
 }: {
   program: Program;
   progressPercent?: number | null;
@@ -25,10 +25,12 @@ export function ProgramCard({
   enrolledCount?: number;
   highlighted?: boolean;
   showStar?: boolean;
+  locked?: boolean;
 }) {
-  const showProgress = progressPercent !== null && progressPercent !== undefined;
+  const showProgress = !locked && progressPercent !== null && progressPercent !== undefined;
   const enrollmentStatus = programEnrollmentLabel(enrolledCount, moduleCount);
   const starVisible = showStar || highlighted;
+  const taskbookName = program.taskbook_type?.name;
 
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} whileHover={{ y: -4 }}>
@@ -47,10 +49,16 @@ export function ProgramCard({
           <CardHeader>
             <div className="mb-2 flex flex-wrap items-center gap-2 pr-10">
               {program.tags.map((tag) => (
-                <Badge key={tag} variant="outline">
-                  {tagLabel(tag)}
+                <Badge key={tag.id} variant="outline">
+                  {tag.name}
                 </Badge>
               ))}
+              {locked ? (
+                <Badge variant="secondary" className="gap-1">
+                  <Lock className="h-3 w-3" />
+                  Locked
+                </Badge>
+              ) : null}
               <Badge variant="secondary" className="capitalize">
                 {program.status}
               </Badge>
@@ -65,7 +73,11 @@ export function ProgramCard({
                 {moduleCount} module{moduleCount === 1 ? "" : "s"}
               </span>
             </div>
-            {enrollmentStatus === "not_enrolled" ? (
+            {locked ? (
+              <p className="mt-4 text-sm text-muted-foreground">
+                Requires an issued {taskbookName ?? "taskbook"} before you can enroll.
+              </p>
+            ) : enrollmentStatus === "not_enrolled" ? (
               <p className="mt-4 text-sm text-muted-foreground">Not enrolled</p>
             ) : enrollmentStatus === "partially_enrolled" ? (
               <div className="mt-4 space-y-2">
@@ -87,7 +99,9 @@ export function ProgramCard({
             ) : null}
           </CardContent>
           <CardFooter>
-            <span className="text-sm font-medium text-primary">View module →</span>
+            <span className="text-sm font-medium text-primary">
+              {locked ? "View details →" : "View module →"}
+            </span>
           </CardFooter>
         </Link>
       </Card>

@@ -1,15 +1,6 @@
-export type ProgramTag =
-  | "fire"
-  | "engineer"
-  | "officer"
-  | "battalion_chief"
-  | "ems"
-  | "administration"
-  | "taskbooks"
-  | "special_operations";
+import type { ProgramTag } from "@/lib/program-tag-types";
 
-/** @deprecated Prefer ProgramTag */
-export type ProgramCategory = ProgramTag;
+export type { ProgramTag, ProgramCategory } from "@/lib/program-tag-types";
 
 export type ProgramStatus = "draft" | "published" | "archived";
 
@@ -52,12 +43,20 @@ export type Profile = {
   ems_cleared_level_id?: string | null;
 };
 
+export type ProgramTaskbookTypeRef = {
+  id: string;
+  name: string;
+};
+
 export type Program = {
   id: string;
   title: string;
   description: string | null;
   tags: ProgramTag[];
   status: ProgramStatus;
+  /** When set, program stays locked until this taskbook type is active for the viewer. */
+  taskbook_type_id: string | null;
+  taskbook_type?: ProgramTaskbookTypeRef | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

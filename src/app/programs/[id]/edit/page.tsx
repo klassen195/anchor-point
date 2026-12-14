@@ -5,10 +5,12 @@ import { requireCapability } from "@/lib/capability-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { programModulesFromRows } from "@/lib/program-modules";
 import {
+  listProgramTagDefinitions,
   mapProgramRow,
   PROGRAM_WITH_TAGS_SELECT,
   type ProgramQueryRow,
 } from "@/lib/program-tags";
+import { listTaskbookTypes } from "@/lib/taskbooks";
 import { EditProgramForm } from "./ui";
 import { Button } from "@/components/ui/Button";
 import type { Module } from "@/lib/training-lms-types";
@@ -18,11 +20,11 @@ export default async function EditProgramPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const supabase = await createSupabaseServerClient();
 
-  const { data: program } = await supabase
-    .from("programs")
-    .select(PROGRAM_WITH_TAGS_SELECT)
-    .eq("id", id)
-    .maybeSingle();
+  const [{ data: program }, { rows: tagCatalog }, { rows: taskbookTypes }] = await Promise.all([
+    supabase.from("programs").select(PROGRAM_WITH_TAGS_SELECT).eq("id", id).maybeSingle(),
+    listProgramTagDefinitions(supabase, { activeOnly: true }),
+    listTaskbookTypes(supabase, { activeOnly: true, withPrerequisites: false }),
+  ]);
   if (!program) notFound();
   const typedProgram = mapProgramRow(program as ProgramQueryRow);
   if (!isAdmin(profile) && typedProgram.created_by !== profile.id) notFound();
@@ -59,6 +61,8 @@ export default async function EditProgramPage({ params }: { params: Promise<{ id
       </div>
       <EditProgramForm
         program={typedProgram}
+        tagCatalog={tagCatalog}
+        taskbookTypes={taskbookTypes.map((type) => ({ id: type.id, name: type.name }))}
         modules={modules}
         linkableModules={linkableModules}
         editableModuleIds={[...editableModuleIds]}

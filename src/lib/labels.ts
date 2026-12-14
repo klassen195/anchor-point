@@ -17,19 +17,7 @@ import type {
   VehicleChecklistKind,
   VehicleCheckType,
 } from "@/lib/vehicle-checks-types";
-import type { ProgramTag } from "@/lib/training-lms-types";
 import { rankBehavior } from "@/lib/ranks-types";
-
-const tagLabels: Record<ProgramTag, string> = {
-  fire: "Fire",
-  engineer: "Engineer",
-  officer: "Officer",
-  battalion_chief: "Battalion Chief",
-  ems: "EMS",
-  administration: "Administration",
-  taskbooks: "Taskbooks",
-  special_operations: "Special Operations",
-};
 
 const assetStatusLabels: Record<AssetStatus, string> = {
   in_service: "In service",
@@ -121,20 +109,6 @@ const maintenanceShopStatusLabels: Record<MaintenanceShopStatus, string> = {
   in_progress: "In progress",
   on_hold: "On hold",
 };
-
-export function tagLabel(tag: ProgramTag) {
-  return tagLabels[tag];
-}
-
-/** @deprecated Prefer tagLabel */
-export function categoryLabel(category: ProgramTag) {
-  return tagLabel(category);
-}
-
-export const programTags = Object.keys(tagLabels) as ProgramTag[];
-
-/** @deprecated Prefer programTags */
-export const programCategories = programTags;
 
 export const fireRanks = [
   "Firefighter",

@@ -7,7 +7,8 @@ import {
   SIGNAGE_DISPLAY_SELECT,
   SIGNAGE_INTEGRATION_SELECT,
   SIGNAGE_ROOM_SELECT,
-  type SignageDisplay,
+  toPublicSignageDisplay,
+  type SignageDisplayRow,
   type SignageIntegration,
   type SignageIntegrationPublic,
   type SignageRoom,
@@ -84,7 +85,7 @@ export default async function SignagePage() {
       <SignageHub
         integration={integration}
         rooms={(roomsRes.data ?? []) as SignageRoom[]}
-        displays={(displaysRes.data ?? []) as SignageDisplay[]}
+        displays={((displaysRes.data ?? []) as SignageDisplayRow[]).map(toPublicSignageDisplay)}
         locations={(locationsRes.data ?? []) as Location[]}
       />
     </div>

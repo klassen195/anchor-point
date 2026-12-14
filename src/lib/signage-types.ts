@@ -48,7 +48,8 @@ export type SignageRoom = {
 export const SIGNAGE_ROOM_SELECT =
   "id, client_id, name, outlook_upn, location_id, sort_order, is_active, created_at, updated_at";
 
-export type SignageDisplay = {
+/** Internal row — includes hash + ciphertext. Never send ciphertext to the browser. */
+export type SignageDisplayRow = {
   id: string;
   client_id: string;
   name: string;
@@ -57,13 +58,27 @@ export type SignageDisplay = {
   layout_key: SignageLayoutKey;
   room_ids: string[];
   token_hash: string;
+  token_encrypted: string;
   is_active: boolean;
   created_at: string;
   updated_at: string;
 };
 
+/** Public display shape for the Signage hub. */
+export type SignageDisplay = Omit<SignageDisplayRow, "token_hash" | "token_encrypted"> & {
+  has_recoverable_token: boolean;
+};
+
 export const SIGNAGE_DISPLAY_SELECT =
-  "id, client_id, name, kind, room_id, layout_key, room_ids, token_hash, is_active, created_at, updated_at";
+  "id, client_id, name, kind, room_id, layout_key, room_ids, token_hash, token_encrypted, is_active, created_at, updated_at";
+
+export function toPublicSignageDisplay(row: SignageDisplayRow): SignageDisplay {
+  const { token_hash: _hash, token_encrypted, ...rest } = row;
+  return {
+    ...rest,
+    has_recoverable_token: Boolean(token_encrypted?.trim()),
+  };
+}
 
 export type SignageEvent = {
   id: string;

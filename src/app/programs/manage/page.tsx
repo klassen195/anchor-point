@@ -5,7 +5,6 @@ import { requireCapability } from "@/lib/capability-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isMissingTrainingLmsTables } from "@/lib/supabase/errors";
 import { DatabaseSetup } from "@/components/DatabaseSetup";
-import { tagLabel } from "@/lib/labels";
 import {
   mapProgramRows,
   PROGRAM_WITH_TAGS_SELECT,
@@ -65,8 +64,8 @@ export default async function ManageProgramsPage() {
                 <div>
                   <div className="mb-2 flex flex-wrap gap-2">
                     {program.tags.map((tag) => (
-                      <Badge key={tag} variant="outline">
-                        {tagLabel(tag)}
+                      <Badge key={tag.id} variant="outline">
+                        {tag.name}
                       </Badge>
                     ))}
                     <Badge variant="secondary" className="capitalize">

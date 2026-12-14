@@ -40,6 +40,10 @@ import { listPersonnelRanks } from "@/lib/ranks";
 import { rankBehavior, swingUpRanksFromCatalog } from "@/lib/ranks-types";
 import { listTaskbookTypes, findTaskbookTypeByName } from "@/lib/taskbooks";
 import type { TaskbookTypeWithPrerequisites } from "@/lib/taskbook-types";
+import {
+  enrollUserInTaskbookPrograms,
+  enrollUserInTaskbookProgramsByName,
+} from "@/lib/taskbook-programs";
 import { listRecognitionAwards } from "@/lib/recognition-awards";
 import { normalizeAuthEmail } from "@/lib/auth-messages";
 import { formatPhoneInput } from "@/lib/phone";
@@ -308,9 +312,22 @@ export async function createPersonnelMember(input: {
     if (taskbookError && taskbookError.code !== "23505") {
       throw new Error(taskbookError.message);
     }
+
+    for (const type of autoIssued) {
+      const { programIds, error: enrollError } = await enrollUserInTaskbookPrograms({
+        profileId: userId,
+        clientId,
+        taskbookTypeId: type.id,
+      });
+      if (enrollError) throw new Error(enrollError);
+      for (const programId of programIds) {
+        revalidatePath(`/programs/${programId}`);
+      }
+    }
   }
 
   revalidatePersonnel(userId);
+  revalidatePath("/programs");
   redirect(`/personnel/${userId}/edit`);
 }
 
@@ -1878,7 +1895,7 @@ export async function approvePersonnelTaskbook(input: { id: string; profileId: s
 
   const { data: row, error: lookupError } = await supabase
     .from("personnel_taskbooks")
-    .select("id, status")
+    .select("id, status, rank, client_id")
     .eq("id", input.id)
     .eq("profile_id", input.profileId)
     .maybeSingle();
@@ -1903,9 +1920,26 @@ export async function approvePersonnelTaskbook(input: { id: string; profileId: s
     .eq("profile_id", input.profileId);
   throwIfDbError(error);
 
+  const clientId =
+    (row.client_id as string | null) ??
+    (await supabase.from("profiles").select("client_id").eq("id", input.profileId).maybeSingle())
+      .data?.client_id;
+  if (clientId && row.rank) {
+    const { programIds, error: enrollError } = await enrollUserInTaskbookProgramsByName({
+      profileId: input.profileId,
+      clientId,
+      taskbookTypeName: row.rank as string,
+    });
+    if (enrollError) throw new Error(enrollError);
+    for (const programId of programIds) {
+      revalidatePath(`/programs/${programId}`);
+    }
+  }
+
   revalidatePersonnel(input.profileId);
   revalidatePersonnel(decider.id);
   revalidatePath("/personnel/supervisor");
+  revalidatePath("/programs");
 }
 
 export async function denyPersonnelTaskbook(input: {
@@ -1976,7 +2010,24 @@ export async function issuePersonnelTaskbook(input: {
     throwIfDbError(error);
   }
 
+  const clientId =
+    type.client_id ??
+    (await supabase.from("profiles").select("client_id").eq("id", input.profileId).maybeSingle())
+      .data?.client_id;
+  if (clientId) {
+    const { programIds, error: enrollError } = await enrollUserInTaskbookPrograms({
+      profileId: input.profileId,
+      clientId,
+      taskbookTypeId: type.id,
+    });
+    if (enrollError) throw new Error(enrollError);
+    for (const programId of programIds) {
+      revalidatePath(`/programs/${programId}`);
+    }
+  }
+
   revalidatePersonnel(input.profileId);
+  revalidatePath("/programs");
 }
 
 async function createTaskbookSignedUpload(storagePath: string) {

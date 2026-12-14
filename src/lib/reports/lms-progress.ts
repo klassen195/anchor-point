@@ -37,6 +37,7 @@ export async function loadLmsProgressReport(): Promise<{ rows: LmsProgressReport
         description: null,
         tags: [],
         status: (row.status as Program["status"]) || "published",
+        taskbook_type_id: null,
         created_by: null,
         created_at: "",
         updated_at: "",

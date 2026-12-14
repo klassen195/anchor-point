@@ -7,15 +7,16 @@ import { DatabaseSetup } from "@/components/DatabaseSetup";
 import { ProgramCard } from "@/components/ProgramCard";
 import { ProgramCategoryGrid } from "@/components/ProgramCategoryGrid";
 import { TrainingProgressOverview } from "@/components/TrainingProgressOverview";
-import { tagLabel, programTags } from "@/lib/labels";
 import { loadBulkProgramProgress } from "@/lib/program-module-progress";
 import {
+  listProgramTagDefinitions,
   mapProgramRows,
   PROGRAM_WITH_TAGS_SELECT,
   type ProgramQueryRow,
 } from "@/lib/program-tags";
+import { findProgramTagDefinition } from "@/lib/program-tag-types";
+import { userHasActiveTaskbookForType } from "@/lib/taskbook-programs";
 import { countProgramsByTag, loadUserHighlightIds } from "@/lib/user-highlights";
-import type { ProgramTag } from "@/lib/training-lms-types";
 import { Button } from "@/components/ui/Button";
 
 export default async function ProgramsPage({
@@ -28,19 +29,24 @@ export default async function ProgramsPage({
   const canAuthor = caps.author_training;
   const limitedCatalog = !caps.browse_program_catalog;
   const params = await searchParams;
-  const requestedTag = (params.tag ?? params.category) as ProgramTag | undefined;
-  const activeTag = requestedTag && programTags.includes(requestedTag) ? requestedTag : undefined;
+  const requestedTag = params.tag ?? params.category;
   const supabase = await createSupabaseServerClient();
 
-  const { data: programs, error } = await supabase
-    .from("programs")
-    .select(PROGRAM_WITH_TAGS_SELECT)
-    .eq("status", "published")
-    .order("title");
+  const [{ data: programs, error }, { rows: tagCatalog, error: tagCatalogError }] = await Promise.all([
+    supabase
+      .from("programs")
+      .select(PROGRAM_WITH_TAGS_SELECT)
+      .eq("status", "published")
+      .order("title"),
+    listProgramTagDefinitions(supabase, { activeOnly: true }),
+  ]);
 
   if (isMissingTrainingLmsTables(error)) return <DatabaseSetup />;
   if (error) throw error;
+  if (tagCatalogError) throw new Error(tagCatalogError.message);
 
+  const activeTagDef = findProgramTagDefinition(tagCatalog, requestedTag);
+  const activeTag = activeTagDef?.slug;
   const programList = mapProgramRows(programs as ProgramQueryRow[]);
   const tagCounts = countProgramsByTag(programList);
 
@@ -87,17 +93,44 @@ export default async function ProgramsPage({
         ) : (
           <section>
             <h2 className="mb-6 text-2xl font-bold">Catalog</h2>
-            <ProgramCategoryGrid programCounts={tagCounts} />
+            <ProgramCategoryGrid catalog={tagCatalog} programCounts={tagCounts} />
           </section>
         )}
       </div>
     );
   }
 
-  const filteredPrograms = programList.filter((program) => program.tags.includes(activeTag));
+  const filteredPrograms = programList.filter((program) =>
+    program.tags.some((tag) => tag.slug === activeTag || tag.id === activeTagDef?.id)
+  );
   const withProgress = await loadBulkProgramProgress(supabase, profile.id, filteredPrograms);
   const progressByProgramId = new Map(withProgress.map((item) => [item.program.id, item]));
   const { programIds: highlightedProgramIds } = await loadUserHighlightIds(supabase, profile.id);
+
+  const lockedProgramIds = new Set<string>();
+  const taskbookTypeIds = [
+    ...new Set(
+      filteredPrograms
+        .map((program) => program.taskbook_type_id)
+        .filter((id): id is string => Boolean(id))
+    ),
+  ];
+  if (taskbookTypeIds.length > 0) {
+    const unlockChecks = await Promise.all(
+      taskbookTypeIds.map(async (typeId) => ({
+        typeId,
+        unlocked: await userHasActiveTaskbookForType(supabase, profile.id, typeId),
+      }))
+    );
+    const unlockedTypes = new Set(
+      unlockChecks.filter((check) => check.unlocked).map((check) => check.typeId)
+    );
+    for (const program of filteredPrograms) {
+      if (program.taskbook_type_id && !unlockedTypes.has(program.taskbook_type_id)) {
+        lockedProgramIds.add(program.id);
+      }
+    }
+  }
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -112,7 +145,7 @@ export default async function ProgramsPage({
           <div>
             <div className="mb-2 flex items-center gap-3">
               <GraduationCap className="h-8 w-8 text-primary" />
-              <h1 className="text-4xl font-bold">{tagLabel(activeTag)}</h1>
+              <h1 className="text-4xl font-bold">{activeTagDef?.name ?? activeTag}</h1>
             </div>
             <p className="text-lg text-muted-foreground">
               {filteredPrograms.length} published program{filteredPrograms.length === 1 ? "" : "s"} in
@@ -145,6 +178,7 @@ export default async function ProgramsPage({
                 moduleCount={progress?.moduleCount ?? 0}
                 highlighted={highlightedProgramIds.has(program.id)}
                 showStar
+                locked={lockedProgramIds.has(program.id)}
               />
             );
           })}

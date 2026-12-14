@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { KioskPayload } from "@/lib/signage/kiosk";
 import { currentAndNextEvents, isRoomBusy } from "@/lib/signage/kiosk";
 import { formatClockNow, formatEventRange } from "@/lib/signage/format";
@@ -164,17 +164,83 @@ function DoorLayout({
   );
 }
 
-function CampusGrid({ payload, now }: { payload: KioskPayload; now: Date }) {
+const GUEST_WIFI = {
+  network: "KCFR-guest",
+  password: "firesafe",
+} as const;
+
+function CampusShell({
+  eyebrow,
+  title,
+  now,
+  children,
+}: {
+  eyebrow: string;
+  title: string;
+  now: Date;
+  children: ReactNode;
+}) {
   return (
     <div className="flex min-h-screen flex-col px-6 py-6 md:px-10 md:py-8">
-      <header className="mb-8 flex items-end justify-between gap-4">
+      <header className="mb-6 flex items-end justify-between gap-4 md:mb-8">
         <div>
-          <p className="text-sm uppercase tracking-[0.2em] text-white/45">Campus rooms</p>
-          <h1 className="mt-1 text-3xl font-semibold md:text-5xl">{payload.display.name}</h1>
+          <p className="text-sm uppercase tracking-[0.2em] text-white/45">{eyebrow}</p>
+          <h1 className="mt-1 text-3xl font-semibold md:text-5xl">{title}</h1>
         </div>
         <Clock now={now} />
       </header>
-      <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 lg:flex-row">
+        <div className="min-w-0 flex-1">{children}</div>
+        <CampusSidePanel />
+      </div>
+    </div>
+  );
+}
+
+function CampusSidePanel() {
+  return (
+    <aside className="flex w-full shrink-0 flex-col gap-4 lg:w-[22rem] xl:w-[26rem]">
+      <div className="flex min-h-0 flex-[1.35] flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+        <div className="border-b border-white/10 px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/45">
+            Site map
+          </p>
+          <p className="mt-1 text-lg font-medium text-white/85">Classroom locations</p>
+        </div>
+        <div className="flex flex-1 items-center justify-center p-3">
+          {/* Prefer the SVG plan; drop a photo over public/signage/campus-site-map.jpg if needed. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/signage/campus-site-map.svg"
+            alt="Training campus classroom site map"
+            className="h-full max-h-[28rem] w-full object-contain"
+          />
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-5">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/45">
+          Guest Wi‑Fi
+        </p>
+        <dl className="mt-4 space-y-4">
+          <div>
+            <dt className="text-sm text-white/45">Network</dt>
+            <dd className="mt-1 font-mono text-2xl tracking-tight text-white">{GUEST_WIFI.network}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-white/45">Password</dt>
+            <dd className="mt-1 font-mono text-2xl tracking-tight text-white">{GUEST_WIFI.password}</dd>
+          </div>
+        </dl>
+      </div>
+    </aside>
+  );
+}
+
+function CampusGrid({ payload, now }: { payload: KioskPayload; now: Date }) {
+  return (
+    <CampusShell eyebrow="Campus rooms" title={payload.display.name} now={now}>
+      <div className="grid h-full gap-4 sm:grid-cols-2">
         {payload.rooms.length === 0 ? (
           <p className="text-xl text-white/45">No rooms on this board</p>
         ) : (
@@ -214,7 +280,7 @@ function CampusGrid({ payload, now }: { payload: KioskPayload; now: Date }) {
           })
         )}
       </div>
-    </div>
+    </CampusShell>
   );
 }
 
@@ -227,14 +293,7 @@ function CampusAgenda({ payload, now }: { payload: KioskPayload; now: Date }) {
     .slice(0, 16);
 
   return (
-    <div className="flex min-h-screen flex-col px-6 py-6 md:px-10 md:py-8">
-      <header className="mb-8 flex items-end justify-between gap-4">
-        <div>
-          <p className="text-sm uppercase tracking-[0.2em] text-white/45">What&apos;s happening</p>
-          <h1 className="mt-1 text-3xl font-semibold md:text-5xl">{payload.display.name}</h1>
-        </div>
-        <Clock now={now} />
-      </header>
+    <CampusShell eyebrow="What's happening" title={payload.display.name} now={now}>
       <ul className="space-y-3">
         {items.length === 0 ? (
           <li className="text-2xl text-white/45">No upcoming events</li>
@@ -255,6 +314,6 @@ function CampusAgenda({ payload, now }: { payload: KioskPayload; now: Date }) {
           ))
         )}
       </ul>
-    </div>
+    </CampusShell>
   );
 }

@@ -12,6 +12,7 @@ import {
   MapPin,
   Shield,
   ShieldCheck,
+  Tag,
   Tags,
   Truck,
   Users,
@@ -115,6 +116,12 @@ const ADMIN_GROUPS: AdminGroup[] = [
   {
     title: "Training",
     items: [
+      {
+        href: "/admin/program-tags",
+        label: "Program tags",
+        description: "Catalog tags for training programs",
+        icon: Tag,
+      },
       {
         href: "/admin/training-categories",
         label: "Categories",

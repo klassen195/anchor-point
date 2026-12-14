@@ -234,6 +234,17 @@ export function isMissingRecognitionAwardsTable(
   );
 }
 
+export function isMissingProgramTagDefinitionsTable(
+  error: { code?: string; message?: string } | null
+) {
+  if (!error) return false;
+  return (
+    error.code === "PGRST205" ||
+    (error.message?.includes("program_tag_definitions") ?? false) ||
+    (error.message?.includes("Could not find the table") ?? false)
+  );
+}
+
 export function isMissingHomeDashboardTables(error: PostgrestError | null) {
   if (!error) return false;
   return (

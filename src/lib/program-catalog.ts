@@ -1,30 +1,36 @@
-import type { Program, ProgramTag } from "@/lib/training-lms-types";
-import { programTags } from "@/lib/labels";
+import type { Program } from "@/lib/training-lms-types";
+import type { ProgramTagDefinition } from "@/lib/program-tag-types";
 
-export function groupProgramsByTag(programs: Program[]) {
-  const grouped = new Map<ProgramTag, Program[]>();
+export function groupProgramsByTag(
+  programs: Program[],
+  catalog: readonly ProgramTagDefinition[]
+) {
+  const grouped = new Map<string, Program[]>();
 
-  for (const tag of programTags) {
-    grouped.set(tag, []);
+  for (const tag of catalog) {
+    grouped.set(tag.id, []);
   }
 
   for (const program of programs) {
     for (const tag of program.tags) {
-      grouped.get(tag)?.push(program);
+      grouped.get(tag.id)?.push(program);
     }
   }
 
-  return programTags
+  return catalog
     .map((tag) => ({
       tag,
-      programs: grouped.get(tag) ?? [],
+      programs: grouped.get(tag.id) ?? [],
     }))
     .filter((section) => section.programs.length > 0);
 }
 
 /** @deprecated Prefer groupProgramsByTag */
-export function groupProgramsByCategory(programs: Program[]) {
-  return groupProgramsByTag(programs).map((section) => ({
+export function groupProgramsByCategory(
+  programs: Program[],
+  catalog: readonly ProgramTagDefinition[]
+) {
+  return groupProgramsByTag(programs, catalog).map((section) => ({
     category: section.tag,
     programs: section.programs,
   }));
