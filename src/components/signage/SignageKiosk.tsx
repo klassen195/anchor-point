@@ -232,13 +232,12 @@ function CampusSidePanel({
             className="block h-auto max-h-[32rem] w-full object-contain"
           />
           {hotspots.map((hotspot) => {
-            const busy = busyHotspotIds.has(hotspot.id);
-            if (!busy) return null;
+            if (!busyHotspotIds.has(hotspot.id)) return null;
             return (
               <div
                 key={hotspot.id}
                 aria-hidden
-                className="pointer-events-none absolute rounded-[2px] bg-rose-600/80"
+                className="pointer-events-none absolute rounded-[3px] border-[3px] border-rose-500 bg-rose-500/30 shadow-[inset_0_0_0_1px_rgba(244,63,94,0.95)]"
                 style={{
                   left: `${hotspot.left}%`,
                   top: `${hotspot.top}%`,

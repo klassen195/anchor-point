@@ -20,21 +20,21 @@ export const SIGNAGE_SITE_MAPS = [
     site: "hq",
     label: "Headquarters only",
     siteLabel: "HQ",
-    src: "/signage/site-map-hq.png",
+    src: "/signage/site-map-hq.png?v=3",
   },
   {
     key: "training_center",
     site: "training_center",
     label: "Training Center",
     siteLabel: "Training Center",
-    src: "/signage/site-map-training-center.png",
+    src: "/signage/site-map-training-center.png?v=3",
   },
   {
     key: "training_center_alt",
     site: "campus",
     label: "Campus combined (HQ + Training Center)",
     siteLabel: "Campus",
-    src: "/signage/site-map-campus-combined.png",
+    src: "/signage/site-map-campus-combined.png?v=3",
   },
 ] as const;
 
