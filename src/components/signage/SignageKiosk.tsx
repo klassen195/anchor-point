@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import type { KioskPayload } from "@/lib/signage/kiosk";
+import type { KioskPayload, KioskRoomPayload } from "@/lib/signage/kiosk";
 import { currentAndNextEvents, isRoomBusy } from "@/lib/signage/kiosk";
 import { formatClockNow, formatEventRange } from "@/lib/signage/format";
+import { matchSiteMapHotspotId, SITE_MAP_HOTSPOTS } from "@/lib/signage/site-map-hotspots";
 import { signageSiteMapByKey, type SignageSiteMapKey } from "@/lib/signage-types";
 import { cn } from "@/lib/cn";
 
@@ -175,12 +176,14 @@ function CampusShell({
   title,
   now,
   siteMapKey,
+  rooms,
   children,
 }: {
   eyebrow: string;
   title: string;
   now: Date;
   siteMapKey?: SignageSiteMapKey | null;
+  rooms: KioskRoomPayload[];
   children: ReactNode;
 }) {
   return (
@@ -194,30 +197,57 @@ function CampusShell({
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-5 lg:flex-row">
         <div className="min-w-0 flex-1">{children}</div>
-        <CampusSidePanel siteMapKey={siteMapKey} />
+        <CampusSidePanel siteMapKey={siteMapKey} rooms={rooms} now={now} />
       </div>
     </div>
   );
 }
 
-function CampusSidePanel({ siteMapKey }: { siteMapKey?: SignageSiteMapKey | null }) {
+function CampusSidePanel({
+  siteMapKey,
+  rooms,
+  now,
+}: {
+  siteMapKey?: SignageSiteMapKey | null;
+  rooms: KioskRoomPayload[];
+  now: Date;
+}) {
   const siteMap = signageSiteMapByKey(siteMapKey);
+  const hotspots = SITE_MAP_HOTSPOTS[siteMap.key] ?? [];
+  const busyHotspotIds = new Set<string>();
+  for (const { room, events } of rooms) {
+    if (!isRoomBusy(events, now)) continue;
+    const hotspotId = matchSiteMapHotspotId(room.name, room.outlook_upn);
+    if (hotspotId) busyHotspotIds.add(hotspotId);
+  }
+
   return (
     <aside className="flex w-full shrink-0 flex-col gap-4 lg:w-[22rem] xl:w-[26rem]">
-      <div className="flex min-h-0 flex-[1.35] flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
-        <div className="border-b border-white/10 px-4 py-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/45">
-            Site map · {siteMap.siteLabel}
-          </p>
-          <p className="mt-1 text-lg font-medium text-white/85">{siteMap.label}</p>
-        </div>
-        <div className="flex flex-1 items-center justify-center p-3">
+      <div className="flex min-h-0 flex-[1.35] items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-white p-3">
+        <div className="relative inline-block max-h-[32rem] max-w-full">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={siteMap.src}
             alt={`${siteMap.label} site map`}
-            className="h-full max-h-[28rem] w-full object-contain"
+            className="block h-auto max-h-[32rem] w-full object-contain"
           />
+          {hotspots.map((hotspot) => {
+            const busy = busyHotspotIds.has(hotspot.id);
+            if (!busy) return null;
+            return (
+              <div
+                key={hotspot.id}
+                aria-hidden
+                className="pointer-events-none absolute rounded-[2px] bg-rose-600/80"
+                style={{
+                  left: `${hotspot.left}%`,
+                  top: `${hotspot.top}%`,
+                  width: `${hotspot.width}%`,
+                  height: `${hotspot.height}%`,
+                }}
+              />
+            );
+          })}
         </div>
       </div>
 
@@ -247,6 +277,7 @@ function CampusGrid({ payload, now }: { payload: KioskPayload; now: Date }) {
       title={payload.display.name}
       now={now}
       siteMapKey={payload.display.site_map_key}
+      rooms={payload.rooms}
     >
       <div className="grid h-full gap-4 sm:grid-cols-2">
         {payload.rooms.length === 0 ? (
@@ -306,6 +337,7 @@ function CampusAgenda({ payload, now }: { payload: KioskPayload; now: Date }) {
       title={payload.display.name}
       now={now}
       siteMapKey={payload.display.site_map_key}
+      rooms={payload.rooms}
     >
       <ul className="space-y-3">
         {items.length === 0 ? (
