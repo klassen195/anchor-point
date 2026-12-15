@@ -27,12 +27,18 @@ export function decryptSecret(payload: string): string {
   if (version !== "v1" || !ivHex || !tagHex || !dataHex) {
     throw new Error("Stored Microsoft Graph secret is invalid. Re-enter the client secret.");
   }
-  const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(ivHex, "hex"));
-  decipher.setAuthTag(Buffer.from(tagHex, "hex"));
-  return Buffer.concat([
-    decipher.update(Buffer.from(dataHex, "hex")),
-    decipher.final(),
-  ]).toString("utf8");
+  try {
+    const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(ivHex, "hex"));
+    decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+    return Buffer.concat([
+      decipher.update(Buffer.from(dataHex, "hex")),
+      decipher.final(),
+    ]).toString("utf8");
+  } catch {
+    throw new Error(
+      "Could not decrypt the Microsoft Graph client secret. The encryption key may have changed — re-enter the client secret on this environment and save again."
+    );
+  }
 }
 
 export function hashDisplayToken(token: string): string {

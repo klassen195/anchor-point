@@ -38,6 +38,7 @@ function publicDisplay(display: SignageDisplayRow): KioskDisplayPublic {
     room_id: display.room_id,
     layout_key: display.layout_key,
     room_ids: display.room_ids,
+    site_map_key: display.site_map_key || "training_center",
     is_active: display.is_active,
     created_at: display.created_at,
     updated_at: display.updated_at,

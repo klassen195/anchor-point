@@ -18,9 +18,11 @@ import {
   SIGNAGE_DISPLAY_SELECT,
   SIGNAGE_INTEGRATION_SELECT,
   SIGNAGE_ROOM_SELECT,
+  DEFAULT_SIGNAGE_SITE_MAP,
   defaultLayoutForKind,
   isSignageDisplayKind,
   isSignageLayoutKey,
+  isSignageSiteMapKey,
   layoutsForKind,
   toPublicSignageDisplay,
   type SignageDisplay,
@@ -30,6 +32,7 @@ import {
   type SignageIntegrationPublic,
   type SignageLayoutKey,
   type SignageRoom,
+  type SignageSiteMapKey,
 } from "@/lib/signage-types";
 
 function throwIfMissing(error: { code?: string; message: string } | null) {
@@ -253,6 +256,7 @@ export async function createSignageDisplay(input: {
   layoutKey?: SignageLayoutKey;
   roomId?: string | null;
   roomIds?: string[];
+  siteMapKey?: SignageSiteMapKey | null;
 }): Promise<{ display: SignageDisplay; token: string; url: string }> {
   await requireClientId();
   const name = emptyToNull(input.name);
@@ -268,6 +272,13 @@ export async function createSignageDisplay(input: {
     throw new Error("Choose a room for a door sign display.");
   }
 
+  const siteMapKey =
+    input.kind === "overview"
+      ? input.siteMapKey && isSignageSiteMapKey(input.siteMapKey)
+        ? input.siteMapKey
+        : DEFAULT_SIGNAGE_SITE_MAP
+      : DEFAULT_SIGNAGE_SITE_MAP;
+
   const token = createDisplayToken();
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
@@ -278,6 +289,7 @@ export async function createSignageDisplay(input: {
       layout_key: layoutKey,
       room_id: input.kind === "room" ? input.roomId : null,
       room_ids: input.kind === "overview" ? (input.roomIds ?? []) : [],
+      site_map_key: siteMapKey,
       token_hash: hashDisplayToken(token),
       token_encrypted: encryptSecret(token),
       is_active: true,
@@ -304,6 +316,7 @@ export async function updateSignageDisplay(
     layoutKey: SignageLayoutKey;
     roomId?: string | null;
     roomIds?: string[];
+    siteMapKey?: SignageSiteMapKey | null;
     isActive?: boolean;
   }
 ) {
@@ -329,6 +342,13 @@ export async function updateSignageDisplay(
   if (kind === "room" && !emptyToNull(input.roomId ?? undefined)) {
     throw new Error("Choose a room for a door sign display.");
   }
+  if (
+    kind === "overview" &&
+    input.siteMapKey != null &&
+    !isSignageSiteMapKey(input.siteMapKey)
+  ) {
+    throw new Error("Invalid site map.");
+  }
 
   const patch: Record<string, unknown> = {
     name,
@@ -336,6 +356,7 @@ export async function updateSignageDisplay(
     room_id: kind === "room" ? input.roomId : null,
     room_ids: kind === "overview" ? (input.roomIds ?? []) : [],
   };
+  if (kind === "overview" && input.siteMapKey) patch.site_map_key = input.siteMapKey;
   if (input.isActive != null) patch.is_active = input.isActive;
 
   const { data, error } = await supabase

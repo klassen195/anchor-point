@@ -13,6 +13,47 @@ export const SIGNAGE_LAYOUT_LABELS: Record<SignageLayoutKey, string> = {
   campus_agenda: "Campus — agenda",
 };
 
+/** Campus overview site maps. Overall sites: HQ and Training Center. */
+export const SIGNAGE_SITE_MAPS = [
+  {
+    key: "hq",
+    site: "hq",
+    label: "Headquarters only",
+    siteLabel: "HQ",
+    src: "/signage/site-map-hq.png",
+  },
+  {
+    key: "training_center",
+    site: "training_center",
+    label: "Training Center",
+    siteLabel: "Training Center",
+    src: "/signage/site-map-training-center.png",
+  },
+  {
+    key: "training_center_alt",
+    site: "campus",
+    label: "Campus combined (HQ + Training Center)",
+    siteLabel: "Campus",
+    src: "/signage/site-map-campus-combined.png",
+  },
+] as const;
+
+export type SignageSiteMapKey = (typeof SIGNAGE_SITE_MAPS)[number]["key"];
+export type SignageSiteKey = (typeof SIGNAGE_SITE_MAPS)[number]["site"];
+
+export const SIGNAGE_SITE_MAP_KEYS = SIGNAGE_SITE_MAPS.map((m) => m.key);
+
+export const DEFAULT_SIGNAGE_SITE_MAP: SignageSiteMapKey = "training_center";
+
+export function isSignageSiteMapKey(value: string): value is SignageSiteMapKey {
+  return (SIGNAGE_SITE_MAP_KEYS as readonly string[]).includes(value);
+}
+
+export function signageSiteMapByKey(key: string | null | undefined) {
+  const match = SIGNAGE_SITE_MAPS.find((m) => m.key === key);
+  return match ?? SIGNAGE_SITE_MAPS.find((m) => m.key === DEFAULT_SIGNAGE_SITE_MAP)!;
+}
+
 export type SignageIntegration = {
   id: string;
   client_id: string;
@@ -57,6 +98,7 @@ export type SignageDisplayRow = {
   room_id: string | null;
   layout_key: SignageLayoutKey;
   room_ids: string[];
+  site_map_key: SignageSiteMapKey;
   token_hash: string;
   token_encrypted: string;
   is_active: boolean;
@@ -70,12 +112,15 @@ export type SignageDisplay = Omit<SignageDisplayRow, "token_hash" | "token_encry
 };
 
 export const SIGNAGE_DISPLAY_SELECT =
-  "id, client_id, name, kind, room_id, layout_key, room_ids, token_hash, token_encrypted, is_active, created_at, updated_at";
+  "id, client_id, name, kind, room_id, layout_key, room_ids, site_map_key, token_hash, token_encrypted, is_active, created_at, updated_at";
 
 export function toPublicSignageDisplay(row: SignageDisplayRow): SignageDisplay {
   const { token_hash: _hash, token_encrypted, ...rest } = row;
   return {
     ...rest,
+    site_map_key: isSignageSiteMapKey(row.site_map_key)
+      ? row.site_map_key
+      : DEFAULT_SIGNAGE_SITE_MAP,
     has_recoverable_token: Boolean(token_encrypted?.trim()),
   };
 }

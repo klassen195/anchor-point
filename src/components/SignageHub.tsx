@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, ExternalLink, RefreshCw } from "lucide-react";
+import { ChevronDown, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import {
   createSignageDisplay,
   createSignageRoom,
@@ -18,7 +18,9 @@ import {
 } from "@/app/signage/actions";
 import type { Location } from "@/lib/locations-types";
 import {
+  DEFAULT_SIGNAGE_SITE_MAP,
   SIGNAGE_LAYOUT_LABELS,
+  SIGNAGE_SITE_MAPS,
   defaultLayoutForKind,
   layoutsForKind,
   type SignageDisplay,
@@ -26,13 +28,18 @@ import {
   type SignageIntegrationPublic,
   type SignageLayoutKey,
   type SignageRoom,
+  type SignageSiteMapKey,
 } from "@/lib/signage-types";
 import { formatDateTime } from "@/lib/dates";
+import { cn } from "@/lib/cn";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { FieldError, FieldHint, FieldLabel, FieldSuccess } from "@/components/ui/Field";
 import { Input, Select, Textarea } from "@/components/ui/Input";
+
+const createSectionClassName =
+  "grid gap-3 rounded-lg border border-dashed border-border bg-muted/50 p-4 md:grid-cols-2";
 
 type Props = {
   integration: SignageIntegrationPublic | null;
@@ -49,6 +56,8 @@ export function SignageHub({ integration, rooms, displays, locations }: Props) {
   const [revealedUrl, setRevealedUrl] = useState<{ id: string; url: string } | null>(null);
   /** Displays that gained a recoverable token this session (after rotate/create). */
   const [recoverableIds, setRecoverableIds] = useState<string[]>([]);
+  const [roomsOpen, setRoomsOpen] = useState(true);
+  const [displaysOpen, setDisplaysOpen] = useState(true);
 
   const activeRooms = useMemo(() => rooms.filter((r) => r.is_active), [rooms]);
 
@@ -96,11 +105,294 @@ export function SignageHub({ integration, rooms, displays, locations }: Props) {
       {message ? <FieldSuccess>{message}</FieldSuccess> : null}
 
       <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6">
+          <div className="text-sm text-muted-foreground">
+            Last sync:{" "}
+            {integration?.last_sync_at ? formatDateTime(integration.last_sync_at) : "Never"}
+            {integration ? (
+              <>
+                {" · "}
+                <Badge
+                  variant={
+                    integration.last_sync_status === "ok"
+                      ? "default"
+                      : integration.last_sync_status === "error"
+                        ? "destructive"
+                        : "secondary"
+                  }
+                >
+                  {integration.last_sync_status}
+                </Badge>
+              </>
+            ) : null}
+            {integration?.last_sync_error ? (
+              <p className="mt-2 text-destructive">{integration.last_sync_error}</p>
+            ) : null}
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={pending || !integration}
+            onClick={() =>
+              run(async () => {
+                const result = await runSignageSyncNow();
+                setMessage(`Synced ${result.rooms} room calendar(s).`);
+              })
+            }
+          >
+            <RefreshCw className="h-4 w-4" />
+            Sync now
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="p-0">
+          <button
+            type="button"
+            className="flex w-full items-start gap-2 p-6 text-left"
+            aria-expanded={roomsOpen}
+            onClick={() => setRoomsOpen((v) => !v)}
+          >
+            <ChevronDown
+              className={cn(
+                "mt-1 h-5 w-5 shrink-0 text-muted-foreground transition-transform",
+                !roomsOpen && "-rotate-90"
+              )}
+            />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-xl">Rooms</CardTitle>
+                <Badge variant="secondary">{rooms.length}</Badge>
+              </div>
+              <CardDescription>
+                Map each bookable Outlook room resource mailbox to a display name.
+              </CardDescription>
+            </div>
+          </button>
+        </CardHeader>
+        {roomsOpen ? (
+          <CardContent className="space-y-6">
+            <form
+              className={createSectionClassName}
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = new FormData(event.currentTarget);
+                run(async () => {
+                  await createSignageRoom({
+                    name: String(form.get("name") ?? ""),
+                    outlookUpn: String(form.get("outlookUpn") ?? ""),
+                    locationId: String(form.get("locationId") ?? "") || null,
+                  });
+                  event.currentTarget.reset();
+                }, "Room added.");
+              }}
+            >
+              <div className="space-y-2">
+                <FieldLabel htmlFor="room-name">Display name</FieldLabel>
+                <Input
+                  id="room-name"
+                  name="name"
+                  required
+                  disabled={pending}
+                  placeholder="Training Room A"
+                />
+              </div>
+              <div className="space-y-2">
+                <FieldLabel htmlFor="room-upn">Outlook room mailbox (UPN)</FieldLabel>
+                <Input
+                  id="room-upn"
+                  name="outlookUpn"
+                  required
+                  disabled={pending}
+                  placeholder="training.a@contoso.com"
+                />
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <FieldLabel htmlFor="room-location">Station / site (optional)</FieldLabel>
+                <Select id="room-location" name="locationId" disabled={pending} defaultValue="">
+                  <option value="">None</option>
+                  {locations.map((location) => (
+                    <option key={location.id} value={location.id}>
+                      {location.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <Button type="submit" size="sm" disabled={pending}>
+                  Add room
+                </Button>
+              </div>
+            </form>
+
+            <ul className="divide-y rounded-lg border">
+              {rooms.length === 0 ? (
+                <li className="p-4 text-sm text-muted-foreground">No rooms yet.</li>
+              ) : (
+                rooms.map((room) => (
+                  <RoomRow
+                    key={room.id}
+                    room={room}
+                    locations={locations}
+                    pending={pending}
+                    onSave={(input) =>
+                      run(async () => {
+                        await updateSignageRoom(room.id, input);
+                      }, "Room updated.")
+                    }
+                    onDelete={() =>
+                      run(async () => {
+                        await deleteSignageRoom(room.id);
+                      }, "Room deleted.")
+                    }
+                  />
+                ))
+              )}
+            </ul>
+          </CardContent>
+        ) : null}
+      </Card>
+
+      <Card>
+        <CardHeader className="p-0">
+          <button
+            type="button"
+            className="flex w-full items-start gap-2 p-6 text-left"
+            aria-expanded={displaysOpen}
+            onClick={() => setDisplaysOpen((v) => !v)}
+          >
+            <ChevronDown
+              className={cn(
+                "mt-1 h-5 w-5 shrink-0 text-muted-foreground transition-transform",
+                !displaysOpen && "-rotate-90"
+              )}
+            />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-xl">Displays</CardTitle>
+                <Badge variant="secondary">{displays.length}</Badge>
+              </div>
+              <CardDescription>
+                Create a door sign or campus board, then paste the URL into the BrightSign HTML5/URL
+                app. Rotate the token if a URL is exposed. Players should disable screensaver and
+                auto-reload every few minutes if the browser cache sticks.
+              </CardDescription>
+            </div>
+          </button>
+        </CardHeader>
+        {displaysOpen ? (
+          <CardContent className="space-y-6">
+            <CreateDisplayForm
+              rooms={activeRooms}
+              pending={pending}
+              onCreate={(input) =>
+                run(async () => {
+                  const result = await createSignageDisplay(input);
+                  try {
+                    sessionStorage.setItem(
+                      "signage-reveal",
+                      JSON.stringify({ id: result.display.id, url: result.url })
+                    );
+                  } catch {
+                    setRevealedUrl({ id: result.display.id, url: result.url });
+                  }
+                }, "Display created. Copy the BrightSign URL below. You can view it again any time with Show URL.")
+              }
+            />
+
+            {revealedUrl ? (
+              <div className="rounded-lg border border-primary/40 bg-primary/5 p-4">
+                <p className="mb-2 text-sm font-medium">BrightSign URL</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="break-all text-xs">{revealedUrl.url}</code>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(revealedUrl.url);
+                      setMessage("URL copied.");
+                    }}
+                  >
+                    <Copy className="h-4 w-4" />
+                    Copy
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" asChild>
+                    <a href={revealedUrl.url} target="_blank" rel="noreferrer">
+                      <ExternalLink className="h-4 w-4" />
+                      Preview
+                    </a>
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            <ul className="divide-y rounded-lg border">
+              {displays.length === 0 ? (
+                <li className="p-4 text-sm text-muted-foreground">No displays yet.</li>
+              ) : (
+                displays.map((display) => (
+                  <DisplayRow
+                    key={display.id}
+                    display={display}
+                    rooms={rooms}
+                    pending={pending}
+                    revealedUrl={revealedUrl?.id === display.id ? revealedUrl.url : null}
+                    canShowUrl={canShowUrl(display)}
+                  onSave={(input) =>
+                    run(async () => {
+                      await updateSignageDisplay(display.id, {
+                        ...input,
+                        siteMapKey: display.kind === "overview" ? input.siteMapKey : null,
+                      });
+                    }, "Display updated.")
+                  }
+                    onShowUrl={() =>
+                      run(
+                        async () => {
+                          const result = await getSignageDisplayUrl(display.id);
+                          setRevealedUrl({ id: display.id, url: result.url });
+                        },
+                        "BrightSign URL revealed.",
+                        { refresh: false }
+                      )
+                    }
+                    onHideUrl={() => setRevealedUrl(null)}
+                    onRotate={() =>
+                      run(
+                        async () => {
+                          const result = await rotateSignageDisplayToken(display.id);
+                          setRecoverableIds((prev) =>
+                            prev.includes(display.id) ? prev : [...prev, display.id]
+                          );
+                          setRevealedUrl({ id: display.id, url: result.url });
+                        },
+                        "Token rotated. Update the BrightSign player with the new URL.",
+                        { refresh: false }
+                      )
+                    }
+                    onDelete={() =>
+                      run(async () => {
+                        await deleteSignageDisplay(display.id);
+                        if (revealedUrl?.id === display.id) setRevealedUrl(null);
+                      }, "Display deleted.")
+                    }
+                  />
+                ))
+              )}
+            </ul>
+          </CardContent>
+        ) : null}
+      </Card>
+
+      <Card>
         <CardHeader>
           <CardTitle className="text-xl">Microsoft 365 connection</CardTitle>
           <CardDescription>
-            Register an Azure app with application permission <code>Calendars.Read</code>, admin-consent
-            it, and restrict access to room mailboxes with an application access policy when possible.
+            Register an Azure app with application permission <code>Calendars.Read</code>,
+            admin-consent it, and restrict access to room mailboxes with an application access policy
+            when possible.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -153,9 +445,7 @@ export function SignageHub({ integration, rooms, displays, locations }: Props) {
                     : "Required"
                 }
               />
-              <FieldHint>
-                Stored encrypted server-side. Never shown again after save.
-              </FieldHint>
+              <FieldHint>Stored encrypted server-side. Never shown again after save.</FieldHint>
             </div>
             <div className="flex flex-wrap gap-2 md:col-span-2">
               <Button type="submit" disabled={pending}>
@@ -178,236 +468,8 @@ export function SignageHub({ integration, rooms, displays, locations }: Props) {
               >
                 Test connection
               </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={pending || !integration}
-                onClick={() =>
-                  run(async () => {
-                    const result = await runSignageSyncNow();
-                    setMessage(`Synced ${result.rooms} room calendar(s).`);
-                  })
-                }
-              >
-                <RefreshCw className="h-4 w-4" />
-                Sync now
-              </Button>
             </div>
           </form>
-          <div className="text-sm text-muted-foreground">
-            Last sync:{" "}
-            {integration?.last_sync_at ? formatDateTime(integration.last_sync_at) : "Never"}
-            {integration ? (
-              <>
-                {" · "}
-                <Badge
-                  variant={
-                    integration.last_sync_status === "ok"
-                      ? "default"
-                      : integration.last_sync_status === "error"
-                        ? "destructive"
-                        : "secondary"
-                  }
-                >
-                  {integration.last_sync_status}
-                </Badge>
-              </>
-            ) : null}
-            {integration?.last_sync_error ? (
-              <p className="mt-2 text-destructive">{integration.last_sync_error}</p>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-xl">Rooms</CardTitle>
-          <CardDescription>
-            Map each bookable Outlook room resource mailbox to a display name.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <form
-            className="grid gap-3 rounded-lg border p-4 md:grid-cols-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              run(async () => {
-                await createSignageRoom({
-                  name: String(form.get("name") ?? ""),
-                  outlookUpn: String(form.get("outlookUpn") ?? ""),
-                  locationId: String(form.get("locationId") ?? "") || null,
-                });
-                event.currentTarget.reset();
-              }, "Room added.");
-            }}
-          >
-            <div className="space-y-2">
-              <FieldLabel htmlFor="room-name">Display name</FieldLabel>
-              <Input id="room-name" name="name" required disabled={pending} placeholder="Training Room A" />
-            </div>
-            <div className="space-y-2">
-              <FieldLabel htmlFor="room-upn">Outlook room mailbox (UPN)</FieldLabel>
-              <Input
-                id="room-upn"
-                name="outlookUpn"
-                required
-                disabled={pending}
-                placeholder="training.a@contoso.com"
-              />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <FieldLabel htmlFor="room-location">Station / site (optional)</FieldLabel>
-              <Select id="room-location" name="locationId" disabled={pending} defaultValue="">
-                <option value="">None</option>
-                {locations.map((location) => (
-                  <option key={location.id} value={location.id}>
-                    {location.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Button type="submit" size="sm" disabled={pending}>
-                Add room
-              </Button>
-            </div>
-          </form>
-
-          <ul className="divide-y rounded-lg border">
-            {rooms.length === 0 ? (
-              <li className="p-4 text-sm text-muted-foreground">No rooms yet.</li>
-            ) : (
-              rooms.map((room) => (
-                <RoomRow
-                  key={room.id}
-                  room={room}
-                  locations={locations}
-                  pending={pending}
-                  onSave={(input) =>
-                    run(async () => {
-                      await updateSignageRoom(room.id, input);
-                    }, "Room updated.")
-                  }
-                  onDelete={() =>
-                    run(async () => {
-                      await deleteSignageRoom(room.id);
-                    }, "Room deleted.")
-                  }
-                />
-              ))
-            )}
-          </ul>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-xl">Displays</CardTitle>
-          <CardDescription>
-            Create a door sign or campus board, then paste the URL into the BrightSign HTML5/URL app.
-            Rotate the token if a URL is exposed. Players should disable screensaver and auto-reload
-            every few minutes if the browser cache sticks.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <CreateDisplayForm
-            rooms={activeRooms}
-            pending={pending}
-            onCreate={(input) =>
-              run(async () => {
-                const result = await createSignageDisplay(input);
-                try {
-                  sessionStorage.setItem(
-                    "signage-reveal",
-                    JSON.stringify({ id: result.display.id, url: result.url })
-                  );
-                } catch {
-                  setRevealedUrl({ id: result.display.id, url: result.url });
-                }
-              }, "Display created. Copy the BrightSign URL below. You can view it again any time with Show URL.")
-            }
-          />
-
-          {revealedUrl ? (
-            <div className="rounded-lg border border-primary/40 bg-primary/5 p-4">
-              <p className="mb-2 text-sm font-medium">BrightSign URL</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <code className="break-all text-xs">{revealedUrl.url}</code>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={async () => {
-                    await navigator.clipboard.writeText(revealedUrl.url);
-                    setMessage("URL copied.");
-                  }}
-                >
-                  <Copy className="h-4 w-4" />
-                  Copy
-                </Button>
-                <Button type="button" size="sm" variant="ghost" asChild>
-                  <a href={revealedUrl.url} target="_blank" rel="noreferrer">
-                    <ExternalLink className="h-4 w-4" />
-                    Preview
-                  </a>
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
-          <ul className="divide-y rounded-lg border">
-            {displays.length === 0 ? (
-              <li className="p-4 text-sm text-muted-foreground">No displays yet.</li>
-            ) : (
-              displays.map((display) => (
-                <DisplayRow
-                  key={display.id}
-                  display={display}
-                  rooms={rooms}
-                  pending={pending}
-                  revealedUrl={revealedUrl?.id === display.id ? revealedUrl.url : null}
-                  canShowUrl={canShowUrl(display)}
-                  onSave={(input) =>
-                    run(async () => {
-                      await updateSignageDisplay(display.id, input);
-                    }, "Display updated.")
-                  }
-                  onShowUrl={() =>
-                    run(
-                      async () => {
-                        const result = await getSignageDisplayUrl(display.id);
-                        setRevealedUrl({ id: display.id, url: result.url });
-                      },
-                      "BrightSign URL revealed.",
-                      { refresh: false }
-                    )
-                  }
-                  onHideUrl={() => setRevealedUrl(null)}
-                  onRotate={() =>
-                    run(
-                      async () => {
-                        const result = await rotateSignageDisplayToken(display.id);
-                        setRecoverableIds((prev) =>
-                          prev.includes(display.id) ? prev : [...prev, display.id]
-                        );
-                        setRevealedUrl({ id: display.id, url: result.url });
-                      },
-                      "Token rotated. Update the BrightSign player with the new URL.",
-                      { refresh: false }
-                    )
-                  }
-                  onDelete={() =>
-                    run(async () => {
-                      await deleteSignageDisplay(display.id);
-                      if (revealedUrl?.id === display.id) setRevealedUrl(null);
-                    }, "Display deleted.")
-                  }
-                />
-              ))
-            )}
-          </ul>
         </CardContent>
       </Card>
     </div>
@@ -500,15 +562,17 @@ function CreateDisplayForm({
     layoutKey: SignageLayoutKey;
     roomId?: string | null;
     roomIds?: string[];
+    siteMapKey?: SignageSiteMapKey;
   }) => void;
 }) {
   const [kind, setKind] = useState<SignageDisplayKind>("room");
   const [layoutKey, setLayoutKey] = useState<SignageLayoutKey>(defaultLayoutForKind("room"));
+  const [siteMapKey, setSiteMapKey] = useState<SignageSiteMapKey>(DEFAULT_SIGNAGE_SITE_MAP);
   const [selectedRooms, setSelectedRooms] = useState<string[]>([]);
 
   return (
     <form
-      className="grid gap-3 rounded-lg border p-4 md:grid-cols-2"
+      className={createSectionClassName}
       onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
@@ -518,6 +582,7 @@ function CreateDisplayForm({
           layoutKey,
           roomId: kind === "room" ? String(form.get("roomId") ?? "") || null : null,
           roomIds: kind === "overview" ? selectedRooms : [],
+          siteMapKey: kind === "overview" ? siteMapKey : undefined,
         });
       }}
     >
@@ -569,29 +634,47 @@ function CreateDisplayForm({
           </Select>
         </div>
       ) : (
-        <div className="space-y-2 md:col-span-2">
-          <FieldLabel>Rooms on this board</FieldLabel>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {rooms.map((room) => {
-              const checked = selectedRooms.includes(room.id);
-              return (
-                <label key={room.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={pending}
-                    onChange={(e) => {
-                      setSelectedRooms((prev) =>
-                        e.target.checked ? [...prev, room.id] : prev.filter((id) => id !== room.id)
-                      );
-                    }}
-                  />
-                  {room.name}
-                </label>
-              );
-            })}
+        <>
+          <div className="space-y-2">
+            <FieldLabel htmlFor="display-site-map">Site map</FieldLabel>
+            <Select
+              id="display-site-map"
+              value={siteMapKey}
+              disabled={pending}
+              onChange={(e) => setSiteMapKey(e.target.value as SignageSiteMapKey)}
+            >
+              {SIGNAGE_SITE_MAPS.map((map) => (
+                <option key={map.key} value={map.key}>
+                  {map.label}
+                </option>
+              ))}
+            </Select>
+            <FieldHint>HQ or Training Center map shown on the right side of campus boards.</FieldHint>
           </div>
-        </div>
+          <div className="space-y-2 md:col-span-2">
+            <FieldLabel>Rooms on this board</FieldLabel>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {rooms.map((room) => {
+                const checked = selectedRooms.includes(room.id);
+                return (
+                  <label key={room.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={pending}
+                      onChange={(e) => {
+                        setSelectedRooms((prev) =>
+                          e.target.checked ? [...prev, room.id] : prev.filter((id) => id !== room.id)
+                        );
+                      }}
+                    />
+                    {room.name}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </>
       )}
       <div>
         <Button type="submit" size="sm" disabled={pending || rooms.length === 0}>
@@ -626,6 +709,7 @@ function DisplayRow({
     layoutKey: SignageLayoutKey;
     roomId: string | null;
     roomIds: string[];
+    siteMapKey: SignageSiteMapKey;
     isActive: boolean;
   }) => void;
   onRotate: () => void;
@@ -635,6 +719,9 @@ function DisplayRow({
   const [layoutKey, setLayoutKey] = useState(display.layout_key);
   const [roomId, setRoomId] = useState(display.room_id ?? "");
   const [roomIds, setRoomIds] = useState(display.room_ids ?? []);
+  const [siteMapKey, setSiteMapKey] = useState<SignageSiteMapKey>(
+    display.site_map_key ?? DEFAULT_SIGNAGE_SITE_MAP
+  );
   const [isActive, setIsActive] = useState(display.is_active);
 
   return (
@@ -666,29 +753,45 @@ function DisplayRow({
             ))}
           </Select>
         ) : (
-          <div className="space-y-2 md:col-span-2">
-            <FieldLabel>Rooms</FieldLabel>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {rooms.map((room) => {
-                const checked = roomIds.includes(room.id);
-                return (
-                  <label key={room.id} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={pending}
-                      onChange={(e) => {
-                        setRoomIds((prev) =>
-                          e.target.checked ? [...prev, room.id] : prev.filter((id) => id !== room.id)
-                        );
-                      }}
-                    />
-                    {room.name}
-                  </label>
-                );
-              })}
+          <>
+            <div className="space-y-2">
+              <FieldLabel>Site map</FieldLabel>
+              <Select
+                value={siteMapKey}
+                disabled={pending}
+                onChange={(e) => setSiteMapKey(e.target.value as SignageSiteMapKey)}
+              >
+                {SIGNAGE_SITE_MAPS.map((map) => (
+                  <option key={map.key} value={map.key}>
+                    {map.label}
+                  </option>
+                ))}
+              </Select>
             </div>
-          </div>
+            <div className="space-y-2 md:col-span-2">
+              <FieldLabel>Rooms</FieldLabel>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {rooms.map((room) => {
+                  const checked = roomIds.includes(room.id);
+                  return (
+                    <label key={room.id} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={pending}
+                        onChange={(e) => {
+                          setRoomIds((prev) =>
+                            e.target.checked ? [...prev, room.id] : prev.filter((id) => id !== room.id)
+                          );
+                        }}
+                      />
+                      {room.name}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </>
         )}
         <Select
           value={isActive ? "yes" : "no"}
@@ -750,6 +853,7 @@ function DisplayRow({
               layoutKey,
               roomId: roomId || null,
               roomIds,
+              siteMapKey,
               isActive,
             })
           }
