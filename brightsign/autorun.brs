@@ -1,11 +1,12 @@
 ' Anchor Point signage - BrightSign LS3
-' Forces DHCP on Ethernet, then loads the kiosk URL.
 ' Copy ONLY this file to the SD card root as autorun.brs
+' Full history is appended to SD:/signage-log.txt
 
 Sub Main()
   url = "https://kootenaifire.vercel.app/signage/view/ouB2p--LmYjGu3eVvxwgMcgFX8FpzWCYmoB64mMI6t4"
-
-  WriteAsciiFile("signage-log.txt", "boot" + chr(10))
+  m.logPath = "SD:/signage-log.txt"
+  WriteAsciiFile(m.logPath, "")
+  Log("boot")
 
   msgPort = CreateObject("roMessagePort")
   rect = CreateObject("roRectangle", 0, 0, 1920, 1080)
@@ -15,17 +16,18 @@ Sub Main()
   status.SetForegroundColor(&hFFFFFFFF)
   ShowLines(status, ["Anchor Point signage", "Enabling Ethernet DHCP...", "", ""])
 
-  ' Use "eth0" string so object creates even if interface was odd after setup
-  nc = CreateObject("roNetworkConfiguration", "eth0")
+  nc = CreateObject("roNetworkConfiguration", 0)
+  if type(nc) <> "roNetworkConfiguration" then
+    nc = CreateObject("roNetworkConfiguration", "eth0")
+  endif
   if type(nc) = "roNetworkConfiguration" then
     nc.SetDHCP()
     ok = nc.Apply()
-    WriteAsciiFile("signage-log.txt", "dhcp apply=" + BoolStr(ok) + chr(10))
+    Log("dhcp apply=" + BoolStr(ok))
   else
-    WriteAsciiFile("signage-log.txt", "eth0 object failed" + chr(10))
+    Log("eth object failed")
   endif
 
-  ' Listen for cable/link events
   hotplug = CreateObject("roNetworkHotplug")
   if type(hotplug) = "roNetworkHotplug" then
     hotplug.SetPort(msgPort)
@@ -33,33 +35,28 @@ Sub Main()
 
   ip = ""
   n = 0
-  while n < 45
+  while n < 60
     info = GetEthInfo()
     ip = info.ip
-    line2 = "link=" + BoolStr(info.link) + "  dhcp=" + BoolStr(info.dhcp)
-    line3 = "IP: "
-    if ip <> "" then
-      line3 = line3 + ip
-    else
-      line3 = line3 + "(none)  try " + StrI(n + 1) + "/45"
-    endif
-    ShowLines(status, ["Waiting for Ethernet IP", line2, line3, "Check switch/DHCP if link=false"])
-    WriteAsciiFile("signage-log.txt", line2 + " " + line3 + chr(10))
+    line = "try " + StrI(n + 1) + "/60 link=" + info.linkText + " dhcp=" + info.dhcpText + " ip=" + info.ip
+    if info.ip = "" then line = line + " (none)"
+    Log(line)
+    ShowLines(status, ["Waiting for Ethernet IP", "link=" + info.linkText + "  dhcp=" + info.dhcpText, "IP: " + ip, "Leave powered on until an IP appears"])
 
     if ip <> "" then exit while
-
-    ' Drain hotplug / timeout 2s
     msg = wait(2000, msgPort)
     n = n + 1
   end while
 
   if ip = "" then
-    ShowLines(status, ["No Ethernet IP after DHCP", "link may be down or no DHCP server", "Try another cable/port/switch", "Or finish BrightSign network setup"])
+    Log("no-ip after wait")
+    ShowLines(status, ["No Ethernet IP after DHCP", "Lights can flash without a lease", "Try another switch port / DHCP network", "Or finish BrightSign network setup"])
     while true
       sleep(60000)
     end while
   endif
 
+  Log("got-ip " + ip)
   ShowLines(status, ["IP: " + ip, "Loading signage...", "", ""])
   sleep(2000)
 
@@ -71,7 +68,7 @@ Sub Main()
   html = CreateObject("roHtmlWidget", rect, config)
   html.SetPort(msgPort)
   html.Show()
-  WriteAsciiFile("signage-log.txt", "show" + chr(10))
+  Log("html show")
 
   while true
     msg = wait(0, msgPort)
@@ -80,7 +77,7 @@ Sub Main()
       if type(data) = "roAssociativeArray" and type(data.reason) = "roString" then
         line = data.reason
         if type(data.message) = "roString" then line = line + ": " + data.message
-        WriteAsciiFile("signage-log.txt", line + chr(10))
+        Log(line)
         if data.reason = "load-finished" then
           status.Hide()
         else if data.reason = "load-error" then
@@ -91,6 +88,13 @@ Sub Main()
       endif
     endif
   end while
+End Sub
+
+Sub Log(message as String)
+  print message
+  old = ReadAsciiFile(m.logPath)
+  if type(old) <> "roString" then old = ""
+  WriteAsciiFile(m.logPath, old + message + chr(10))
 End Sub
 
 Sub ShowLines(status as Object, lines as Object)
@@ -108,21 +112,41 @@ Function BoolStr(v as Dynamic) as String
     if v then return "true"
     return "false"
   endif
-  return "?"
+  if type(v) = "roString" then return v
+  if type(v) = "Integer" or type(v) = "Float" then
+    if v <> 0 then return "true"
+    return "false"
+  endif
+  return type(v)
 End Function
 
 Function GetEthInfo() as Object
-  out = { ip: "", link: false, dhcp: false }
-  nc = CreateObject("roNetworkConfiguration", "eth0")
-  if type(nc) <> "roNetworkConfiguration" then return out
-  cfg = nc.GetCurrentConfig()
-  if type(cfg) <> "roAssociativeArray" then return out
-  if type(cfg.link) = "Boolean" then out.link = cfg.link
-  if type(cfg.dhcp) = "Boolean" then out.dhcp = cfg.dhcp
-  if type(cfg.ip4_address) = "roString" then
-    if cfg.ip4_address <> "" and cfg.ip4_address <> "0.0.0.0" then
-      out.ip = cfg.ip4_address
-    endif
+  out = { ip: "", linkText: "?", dhcpText: "?" }
+
+  nc = CreateObject("roNetworkConfiguration", 0)
+  if type(nc) <> "roNetworkConfiguration" then
+    nc = CreateObject("roNetworkConfiguration", "eth0")
   endif
+  if type(nc) <> "roNetworkConfiguration" then
+    out.linkText = "no-iface"
+    return out
+  endif
+
+  cfg = nc.GetCurrentConfig()
+  if type(cfg) <> "roAssociativeArray" then
+    out.linkText = "no-cfg"
+    return out
+  endif
+
+  out.linkText = BoolStr(cfg.link)
+  out.dhcpText = BoolStr(cfg.dhcp)
+
+  ' Prefer ip4_address; some OS builds expose slightly different keys
+  if type(cfg.ip4_address) = "roString" and cfg.ip4_address <> "" and cfg.ip4_address <> "0.0.0.0" then
+    out.ip = cfg.ip4_address
+  else if type(cfg.ip) = "roString" and cfg.ip <> "" and cfg.ip <> "0.0.0.0" then
+    out.ip = cfg.ip
+  endif
+
   return out
 End Function

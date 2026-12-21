@@ -3,7 +3,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { KioskPayload, KioskRoomPayload } from "@/lib/signage/kiosk";
 import { currentAndNextEvents, isRoomBusy } from "@/lib/signage/kiosk";
-import { formatClockNow, formatEventRange } from "@/lib/signage/format";
+import {
+  eventDayKey,
+  formatAgendaDayLabel,
+  formatClockNow,
+  formatEventRange,
+} from "@/lib/signage/format";
 import { matchSiteMapHotspotId, SITE_MAP_HOTSPOTS } from "@/lib/signage/site-map-hotspots";
 import { signageSiteMapByKey, type SignageSiteMapKey } from "@/lib/signage-types";
 import { cn } from "@/lib/cn";
@@ -144,19 +149,31 @@ function DoorLayout({
           </section>
         ) : (
           <section className="border-t border-white/10 pt-8">
-            <p className="mb-4 text-sm uppercase tracking-[0.18em] text-white/45">Today</p>
             <ul className="space-y-4">
               {remainingToday.length === 0 ? (
                 <li className="text-xl text-white/45">No remaining meetings</li>
               ) : (
-                remainingToday.slice(0, 8).map((event) => (
-                  <li key={event.id} className="flex flex-col gap-1 border-b border-white/8 pb-3">
-                    <span className="text-lg text-white/55">
-                      {formatEventRange(event.starts_at, event.ends_at, event.is_all_day)}
-                    </span>
-                    <span className="text-2xl">{event.subject}</span>
-                  </li>
-                ))
+                remainingToday.slice(0, 8).map((event, index, list) => {
+                  const dayKey = eventDayKey(event.starts_at);
+                  const prevDayKey = index > 0 ? eventDayKey(list[index - 1]!.starts_at) : null;
+                  const showDayBreak = index === 0 || dayKey !== prevDayKey;
+                  return (
+                    <li key={event.id}>
+                      {showDayBreak ? (
+                        <AgendaDayDivider
+                          label={formatAgendaDayLabel(event.starts_at, now)}
+                          first={index === 0}
+                        />
+                      ) : null}
+                      <div className="flex flex-col gap-1 border-b border-white/8 pb-3">
+                        <span className="text-lg text-white/55">
+                          {formatEventRange(event.starts_at, event.ends_at, event.is_all_day)}
+                        </span>
+                        <span className="text-2xl">{event.subject}</span>
+                      </div>
+                    </li>
+                  );
+                })
               )}
             </ul>
           </section>
@@ -179,7 +196,7 @@ function CampusShell({
   rooms,
   children,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   now: Date;
   siteMapKey?: SignageSiteMapKey | null;
@@ -190,8 +207,17 @@ function CampusShell({
     <div className="flex min-h-screen flex-col px-6 py-6 md:px-10 md:py-8">
       <header className="mb-6 flex items-end justify-between gap-4 md:mb-8">
         <div>
-          <p className="text-sm uppercase tracking-[0.2em] text-white/45">{eyebrow}</p>
-          <h1 className="mt-1 text-3xl font-semibold md:text-5xl">{title}</h1>
+          {eyebrow ? (
+            <p className="text-sm uppercase tracking-[0.2em] text-white/45">{eyebrow}</p>
+          ) : null}
+          <h1
+            className={cn(
+              "text-3xl font-semibold md:text-5xl",
+              eyebrow ? "mt-1" : null
+            )}
+          >
+            {title}
+          </h1>
         </div>
         <Clock now={now} />
       </header>
@@ -322,6 +348,22 @@ function CampusGrid({ payload, now }: { payload: KioskPayload; now: Date }) {
   );
 }
 
+function AgendaDayDivider({ label, first = false }: { label: string; first?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-4",
+        first ? "mb-4" : "mb-4 mt-8 border-t border-white/20 pt-6"
+      )}
+    >
+      <p className="shrink-0 text-sm font-semibold uppercase tracking-[0.18em] text-white/70">
+        {label}
+      </p>
+      {!first ? <div className="h-px flex-1 bg-white/15" aria-hidden /> : null}
+    </div>
+  );
+}
+
 function CampusAgenda({ payload, now }: { payload: KioskPayload; now: Date }) {
   const roomName = new Map(payload.rooms.map(({ room }) => [room.id, room.name]));
   const items = payload.rooms
@@ -332,7 +374,6 @@ function CampusAgenda({ payload, now }: { payload: KioskPayload; now: Date }) {
 
   return (
     <CampusShell
-      eyebrow="What's happening"
       title={payload.display.name}
       now={now}
       siteMapKey={payload.display.site_map_key}
@@ -342,20 +383,30 @@ function CampusAgenda({ payload, now }: { payload: KioskPayload; now: Date }) {
         {items.length === 0 ? (
           <li className="text-2xl text-white/45">No upcoming events</li>
         ) : (
-          items.map((event) => (
-            <li
-              key={event.id}
-              className="grid gap-2 border-b border-white/10 py-4 md:grid-cols-[11rem_1fr_12rem]"
-            >
-              <span className="font-mono text-lg text-white/60">
-                {formatEventRange(event.starts_at, event.ends_at, event.is_all_day)}
-              </span>
-              <span className="text-2xl">{event.subject}</span>
-              <span className="text-lg text-white/55 md:text-right">
-                {roomName.get(event.room_id) ?? "Room"}
-              </span>
-            </li>
-          ))
+          items.map((event, index, list) => {
+            const dayKey = eventDayKey(event.starts_at);
+            const prevDayKey = index > 0 ? eventDayKey(list[index - 1]!.starts_at) : null;
+            const showDayBreak = index === 0 || dayKey !== prevDayKey;
+            return (
+              <li key={event.id}>
+                {showDayBreak ? (
+                  <AgendaDayDivider
+                    label={formatAgendaDayLabel(event.starts_at, now)}
+                    first={index === 0}
+                  />
+                ) : null}
+                <div className="grid gap-2 border-b border-white/10 py-4 md:grid-cols-[11rem_1fr_12rem]">
+                  <span className="font-mono text-lg text-white/60">
+                    {formatEventRange(event.starts_at, event.ends_at, event.is_all_day)}
+                  </span>
+                  <span className="text-2xl">{event.subject}</span>
+                  <span className="text-lg text-white/55 md:text-right">
+                    {roomName.get(event.room_id) ?? "Room"}
+                  </span>
+                </div>
+              </li>
+            );
+          })
         )}
       </ul>
     </CampusShell>
