@@ -5,6 +5,8 @@ import { isAdmin, requireUserProfile } from "@/lib/auth";
 import { getProfileCapabilities } from "@/lib/capability-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isMissingTrainingLmsTables } from "@/lib/supabase/errors";
+import { loadExpandedProgramModules } from "@/lib/program-expanded-modules";
+import { programModuleHref } from "@/lib/program-module-href";
 import { programModulesFromRows } from "@/lib/program-modules";
 import { loadProgramModuleProgress } from "@/lib/program-module-progress";
 import { loadUserHighlightIds } from "@/lib/user-highlights";
@@ -26,10 +28,17 @@ import { userHasActiveTaskbookForType } from "@/lib/taskbook-programs";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 
-export default async function ProgramDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProgramDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ module?: string }>;
+}) {
   const profile = await requireUserProfile();
   const caps = await getProfileCapabilities(profile);
   const { id } = await params;
+  const { module: requestedModuleId } = await searchParams;
   const supabase = await createSupabaseServerClient();
 
   const { data: program, error } = await supabase
@@ -73,7 +82,35 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
     await loadUserHighlightIds(supabase, profile.id);
   const overallProgress = moduleProgress.progressPercent;
   const enrollmentStatus = programEnrollmentLabel(moduleProgress.enrolledCount, modules.length);
-  const firstModule = modules[0];
+  const expandedModules = canOpenModules
+    ? await loadExpandedProgramModules(
+        supabase,
+        profile.id,
+        modules,
+        moduleProgress.enrolledModuleIds,
+        moduleProgress.completedModuleIds
+      )
+    : modules.map((moduleItem) => ({
+        ...moduleItem,
+        resources: [],
+        linkedResources: [],
+        checklists: [],
+        completedResourceIds: [],
+        enrolled: moduleProgress.enrolledModuleIds.has(moduleItem.id),
+        completed:
+          moduleProgress.enrolledModuleIds.has(moduleItem.id) &&
+          moduleProgress.completedModuleIds.has(moduleItem.id),
+      }));
+  const defaultOpenModuleId =
+    requestedModuleId && modules.some((moduleItem) => moduleItem.id === requestedModuleId)
+      ? requestedModuleId
+      : null;
+  const startModule =
+    modules.find(
+      (moduleItem) =>
+        !moduleProgress.enrolledModuleIds.has(moduleItem.id) ||
+        !moduleProgress.completedModuleIds.has(moduleItem.id)
+    ) ?? modules[0];
 
   return (
     <>
@@ -186,10 +223,10 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
           </div>
         ) : null}
 
-        {firstModule && canOpenModules && overallProgress === 0 ? (
+        {startModule && canOpenModules && overallProgress === 0 ? (
           <div className="mb-8">
             <Button size="lg" asChild>
-              <Link href={`/programs/${id}/modules/${firstModule.id}`}>
+              <Link href={programModuleHref(id, startModule.id)}>
                 <PlayCircle className="mr-2 h-5 w-5" />
                 Start module
               </Link>
@@ -206,11 +243,11 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
           </div>
           <ProgramModuleList
             programId={id}
-            modules={modules}
-            enrolledModuleIds={moduleProgress.enrolledModuleIds}
-            completedModuleIds={moduleProgress.completedModuleIds}
-            highlightedModuleIds={highlightedModuleIds}
+            modules={expandedModules}
+            highlightedModuleIds={[...highlightedModuleIds]}
+            defaultOpenModuleId={defaultOpenModuleId}
             canOpen={canOpenModules}
+            canEdit={canEdit}
           />
         </section>
       </div>

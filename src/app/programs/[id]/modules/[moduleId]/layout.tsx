@@ -1,9 +1,6 @@
 import { requireUserProfile } from "@/lib/auth";
-import { getProfileCapabilities } from "@/lib/capability-access";
 import { getModulePageContext } from "@/lib/module-page-data";
 import { ModuleBreadcrumbNav } from "@/components/ModuleBreadcrumbNav";
-import { ModuleEnrollmentPanel } from "@/components/ModuleEnrollmentPanel";
-import { ModuleUnenrollmentPanel } from "@/components/ModuleUnenrollmentPanel";
 import { ModuleResourceSidebar } from "@/components/ModuleResourceSidebar";
 
 export default async function ModuleLayout({
@@ -14,7 +11,6 @@ export default async function ModuleLayout({
   params: Promise<{ id: string; moduleId: string }>;
 }) {
   const profile = await requireUserProfile();
-  const caps = await getProfileCapabilities(profile);
   const { id, moduleId } = await params;
   const ctx = await getModulePageContext(id, moduleId, profile);
 
@@ -39,20 +35,7 @@ export default async function ModuleLayout({
               completedResourceIds={ctx.completedResourceIds}
             />
           </aside>
-          <div className="min-w-0 flex-1">
-            {!caps.self_enroll ? (
-              !ctx.enrolled ? (
-                <div className="mb-6 rounded-lg border p-4 text-sm text-muted-foreground">
-                  You need to be enrolled in this module by an instructor or admin to track progress.
-                </div>
-              ) : null
-            ) : !ctx.enrolled ? (
-              <ModuleEnrollmentPanel programId={id} moduleId={moduleId} />
-            ) : (
-              <ModuleUnenrollmentPanel programId={id} moduleId={moduleId} />
-            )}
-            {children}
-          </div>
+          <div className="min-w-0 flex-1">{children}</div>
         </div>
       </div>
     </>

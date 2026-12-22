@@ -59,7 +59,7 @@ export default async function EditModulePage({
             <Link href={`/programs/${id}/edit`}>Back to {program.title}</Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link href={`/programs/${id}/modules/${moduleId}`}>View module</Link>
+            <Link href={`/programs/${id}?module=${moduleId}`}>View module</Link>
           </Button>
         </div>
       </div>

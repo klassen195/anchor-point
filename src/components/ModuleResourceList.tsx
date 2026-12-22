@@ -2,10 +2,15 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { CheckCircle2, ChevronRight, Circle } from "lucide-react";
-import { resourceTypeLabel } from "@/lib/module-resources";
+import { CheckCircle2, ChevronRight, Circle, ExternalLink } from "lucide-react";
+import {
+  moduleResourcePageHref,
+  resourceTypeLabel,
+  websiteLinkHref,
+} from "@/lib/module-resources";
 import type { ModuleResource } from "@/lib/training-lms-types";
 import { AddModuleResourceForm } from "@/components/AddModuleResourceForm";
+import { MarkResourceCompleteButton } from "@/components/MarkResourceCompleteButton";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 
@@ -38,9 +43,6 @@ export function ModuleResourceList({
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
         <div>
           <CardTitle className="text-lg">Resources</CardTitle>
-          {!enrolled ? (
-            <p className="mt-1 text-sm text-muted-foreground">Not enrolled — progress is not tracked</p>
-          ) : null}
         </div>
         {canEdit ? (
           <AddModuleResourceForm
@@ -56,13 +58,10 @@ export function ModuleResourceList({
         ) : (
           resources.map((resource, index) => {
             const isCompleted = enrolled && completedSet.has(resource.id);
-            const row = (
-              <motion.div
-                whileHover={{ x: 4 }}
-                className={`flex items-center gap-4 rounded-lg border p-4 transition-colors ${
-                  isCompleted ? "border-green-500 bg-green-950/40" : "border-border hover:bg-muted"
-                }`}
-              >
+            const websiteHref = websiteLinkHref(resource);
+            const rowClassName = `flex min-w-0 flex-1 items-center gap-4 p-4`;
+            const rowContent = (
+              <>
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground">
                   {index + 1}
                 </div>
@@ -94,18 +93,53 @@ export function ModuleResourceList({
                 <span className="shrink-0 text-xs text-muted-foreground">
                   {resourceTypeLabel(resource.resource_type)}
                 </span>
-                <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
-              </motion.div>
+                {websiteHref ? (
+                  <ExternalLink className="h-5 w-5 shrink-0 text-muted-foreground" />
+                ) : (
+                  <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+                )}
+              </>
             );
 
             return (
-              <Link
+              <motion.div
                 key={resource.id}
-                href={`/programs/${programId}/modules/${moduleId}/resources/${resource.id}`}
-                className="block"
+                whileHover={{ x: 4 }}
+                className={`flex items-center rounded-lg border transition-colors ${
+                  isCompleted ? "border-green-500 bg-green-950/40" : "border-border hover:bg-muted"
+                }`}
               >
-                {row}
-              </Link>
+                {websiteHref ? (
+                  <a
+                    href={websiteHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={rowClassName}
+                    aria-label={`Open ${resource.title} in a new tab`}
+                  >
+                    {rowContent}
+                  </a>
+                ) : (
+                  <Link
+                    href={moduleResourcePageHref(programId, moduleId, resource.id)}
+                    className={rowClassName}
+                  >
+                    {rowContent}
+                  </Link>
+                )}
+                {websiteHref && enrolled ? (
+                  <div className="shrink-0 pr-3">
+                    <MarkResourceCompleteButton
+                      programId={programId}
+                      moduleId={moduleId}
+                      resourceId={resource.id}
+                      enrolled={enrolled}
+                      completed={isCompleted}
+                      size="sm"
+                    />
+                  </div>
+                ) : null}
+              </motion.div>
             );
           })
         )}

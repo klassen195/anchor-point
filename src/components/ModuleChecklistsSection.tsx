@@ -26,16 +26,10 @@ export function ModuleChecklistsSection({
       {!embedded ? (
         <CardHeader>
           <CardTitle className="text-lg">Checklists</CardTitle>
-          {!enrolled ? (
-            <p className="text-sm text-muted-foreground">Enroll in this module to track checklist progress.</p>
-          ) : null}
         </CardHeader>
       ) : (
         <div className="space-y-1">
           <h2 className="text-lg font-semibold text-foreground">Checklists</h2>
-          {!enrolled ? (
-            <p className="text-sm text-muted-foreground">Enroll in this module to track checklist progress.</p>
-          ) : null}
         </div>
       )}
       <CardContent className={embedded ? "space-y-6 px-0 pb-0 pt-4" : "space-y-6"}>

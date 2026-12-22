@@ -111,7 +111,7 @@ export function QuizTaker({
   }
 
   if (!enrolled) {
-    return <p className="text-sm text-muted-foreground">Enroll in this module to take the quiz.</p>;
+    return null;
   }
 
   if (settings.poolSize === 0) {

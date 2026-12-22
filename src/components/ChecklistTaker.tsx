@@ -37,10 +37,6 @@ export function ChecklistTaker({
         </p>
       </div>
 
-      {!enrolled ? (
-        <p className="text-sm text-muted-foreground">Enroll in this module to track checklist progress.</p>
-      ) : null}
-
       <ChecklistItemsPanel
         programId={programId}
         moduleId={moduleId}

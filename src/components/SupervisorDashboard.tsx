@@ -15,6 +15,7 @@ import {
   isTaskbookOverdue,
   isTitleOnlyRank,
   normalizeSwingUpRanks,
+  formatTrainingHours,
   personnelDisplayName,
   personnelShiftLabel,
   taskbookStatusLabel,
@@ -47,11 +48,15 @@ export function SupervisorDashboard({
   rows,
   taskbooksByProfile,
   qualificationsByProfile,
+  ytdHoursByProfile,
+  ytdYear,
   pendingTrainingRequests = [],
 }: {
   rows: PersonnelProfile[];
   taskbooksByProfile: Record<string, PersonnelTaskbook[]>;
   qualificationsByProfile: Record<string, PersonnelQualification[]>;
+  ytdHoursByProfile: Record<string, number>;
+  ytdYear: number;
   pendingTrainingRequests?: TrainingAttendanceRequestListItem[];
 }) {
   if (rows.length === 0) {
@@ -100,6 +105,7 @@ export function SupervisorDashboard({
         const qualifications = qualificationsByProfile[person.id] ?? [];
         const upcomingDates = upcomingFamilyDates(person);
         const trainingRequests = requestsByApplicant.get(person.id) ?? [];
+        const ytdHours = ytdHoursByProfile[person.id] ?? 0;
         return (
           <Card key={person.id} className="flex flex-col">
             <CardHeader className="flex-row items-start gap-3 space-y-0 p-4">
@@ -166,6 +172,12 @@ export function SupervisorDashboard({
                     </dd>
                   </div>
                 ) : null}
+                <div>
+                  <dt className="text-xs text-muted-foreground">{ytdYear} YTD training</dt>
+                  <dd className="mt-0.5 font-medium tabular-nums">
+                    {formatTrainingHours(ytdHours)} hours
+                  </dd>
+                </div>
               </dl>
 
               {upcomingDates.length > 0 ? (

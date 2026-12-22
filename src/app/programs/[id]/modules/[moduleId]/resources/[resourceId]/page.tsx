@@ -4,6 +4,7 @@ import { Pencil } from "lucide-react";
 import { requireUserProfile } from "@/lib/auth";
 import { getProfileCapabilities } from "@/lib/capability-access";
 import { getModulePageContext } from "@/lib/module-page-data";
+import { programModuleHref } from "@/lib/program-module-href";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   loadActiveQuizAttempt,
@@ -32,7 +33,7 @@ export default async function ModuleResourcePage({
   const resource = ctx.resourcesWithUrls.find((item) => item.id === resourceId);
   if (!resource) notFound();
   if (resource.resource_type === "checklist") {
-    redirect(`/programs/${id}/modules/${moduleId}`);
+    redirect(programModuleHref(id, moduleId));
   }
 
   const isQuiz = resource.resource_type === "quiz";
@@ -61,6 +62,7 @@ export default async function ModuleResourcePage({
       <ModulePageNav
         programId={id}
         programTitle={ctx.program.title}
+        moduleId={moduleId}
         prevModuleId={ctx.prevModuleId}
         nextModuleId={ctx.nextModuleId}
         className="mb-6"
@@ -117,6 +119,7 @@ export default async function ModuleResourcePage({
       <ModulePageNav
         programId={id}
         programTitle={ctx.program.title}
+        moduleId={moduleId}
         prevModuleId={ctx.prevModuleId}
         nextModuleId={ctx.nextModuleId}
         className="mt-6"

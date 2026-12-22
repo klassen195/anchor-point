@@ -48,7 +48,7 @@ export default async function QuizConfigPage({
       : null) ?? linkedProgramIds[0] ?? null;
 
   const backHref = programId
-    ? `/programs/${programId}/modules/${moduleId}`
+    ? `/programs/${programId}?module=${moduleId}`
     : null;
 
   const [bankQuestions, quizConfig] = await Promise.all([

@@ -149,7 +149,8 @@ export function EditProgramForm({
         <CardHeader>
           <CardTitle>Modules</CardTitle>
           <CardDescription>
-            Drag to reorder modules, or click a module to edit its content and resources.
+            Drag to reorder modules, click a module to edit its content and resources, or remove a
+            module from this program.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

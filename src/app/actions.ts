@@ -21,6 +21,7 @@ import { scorePercent, shuffleArray } from "@/lib/quiz";
 import { loadQuizAttemptReview } from "@/lib/quiz-data";
 import { assertCapability } from "@/lib/capability-access";
 import { replaceProfilePermissionLevels } from "@/lib/permission-levels";
+import { enrollFullyEnrolledProgramMembersInModule } from "@/lib/program-member-enrollment";
 import {
   enrollActiveTaskbookHoldersInModule,
   userHasActiveTaskbookForType,
@@ -85,7 +86,7 @@ async function requireModuleEnrollment(
     .eq("module_id", moduleId)
     .eq("user_id", userId)
     .maybeSingle();
-  if (!data) throw new Error("Enroll in this module to track progress");
+  if (!data) throw new Error("Enroll in this program to track progress");
 }
 
 export async function signOut() {
@@ -290,25 +291,6 @@ async function assertProgramTaskbookUnlocked(
   }
 }
 
-export async function enrollInModule(input: { programId: string; moduleId: string }) {
-  await assertCapability("self_enroll");
-  const { supabase, userId } = await requireAuthUserId();
-  await assertProgramTaskbookUnlocked(supabase, userId, input.programId);
-  const { error } = await supabase.from("module_enrollments").upsert(
-    {
-      module_id: input.moduleId,
-      user_id: userId,
-      enrolled_at: new Date().toISOString(),
-    },
-    { onConflict: "module_id,user_id" }
-  );
-  throwIfDbError(error);
-  revalidatePath("/programs");
-  revalidatePath("/programs");
-  revalidatePath(`/programs/${input.programId}`);
-  revalidateModuleViews(input.programId, input.moduleId);
-}
-
 export async function enrollInProgram(input: { programId: string }) {
   await assertCapability("self_enroll");
   const { supabase, userId } = await requireAuthUserId();
@@ -342,20 +324,6 @@ export async function enrollInProgram(input: { programId: string }) {
   for (const moduleId of moduleIds) {
     revalidateModuleViews(input.programId, moduleId);
   }
-}
-
-export async function unenrollFromModule(input: { programId: string; moduleId: string }) {
-  const { supabase, userId } = await requireAuthUserId();
-  const { error } = await supabase
-    .from("module_enrollments")
-    .delete()
-    .eq("module_id", input.moduleId)
-    .eq("user_id", userId);
-  throwIfDbError(error);
-  revalidatePath("/programs");
-  revalidatePath("/programs");
-  revalidatePath(`/programs/${input.programId}`);
-  revalidateModuleViews(input.programId, input.moduleId);
 }
 
 export async function unenrollFromProgram(input: { programId: string }) {
@@ -610,6 +578,12 @@ export async function addModule(input: {
   });
   if (holderEnrollError) throw new Error(holderEnrollError);
 
+  const { error: memberEnrollError } = await enrollFullyEnrolledProgramMembersInModule({
+    programId: input.programId,
+    moduleId,
+  });
+  if (memberEnrollError) throw new Error(memberEnrollError);
+
   revalidatePath(`/programs/${input.programId}/edit`);
   revalidatePath(`/programs/${input.programId}/edit/modules/${moduleId}`);
   revalidatePath(`/programs/${input.programId}`);
@@ -636,20 +610,50 @@ export async function linkModuleToProgram(input: {
   });
   if (holderEnrollError) throw new Error(holderEnrollError);
 
+  const { error: memberEnrollError } = await enrollFullyEnrolledProgramMembersInModule({
+    programId: input.programId,
+    moduleId: input.moduleId,
+  });
+  if (memberEnrollError) throw new Error(memberEnrollError);
+
   revalidatePath(`/programs/${input.programId}/edit`);
   revalidatePath(`/programs/${input.programId}`);
 }
 
 export async function unlinkModuleFromProgram(input: { programId: string; moduleId: string }) {
   const { supabase } = await requireAuthUserId();
-  const { error } = await supabase
+  const { data: removed, error } = await supabase
     .from("program_modules")
     .delete()
     .eq("program_id", input.programId)
-    .eq("module_id", input.moduleId);
+    .eq("module_id", input.moduleId)
+    .select("module_id");
   throwIfDbError(error);
+  if (!removed?.length) {
+    throw new Error("Module could not be removed from this program.");
+  }
+
+  const { data: remaining, error: remainingError } = await supabase
+    .from("program_modules")
+    .select("module_id")
+    .eq("program_id", input.programId)
+    .order("sort_order");
+  throwIfDbError(remainingError);
+
+  const remainingRows = remaining ?? [];
+  for (let index = 0; index < remainingRows.length; index++) {
+    const { error: sortError } = await supabase
+      .from("program_modules")
+      .update({ sort_order: index + 1 })
+      .eq("program_id", input.programId)
+      .eq("module_id", remainingRows[index].module_id);
+    throwIfDbError(sortError);
+  }
+
   revalidatePath(`/programs/${input.programId}/edit`);
+  revalidatePath(`/programs/${input.programId}/edit/modules/${input.moduleId}`);
   revalidatePath(`/programs/${input.programId}`);
+  revalidateModuleViews(input.programId, input.moduleId);
 }
 
 export async function updateProgramModuleOrder(input: {

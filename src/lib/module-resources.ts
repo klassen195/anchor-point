@@ -127,6 +127,19 @@ export function isChecklistResource(resource: { resource_type: ModuleResourceTyp
   return resource.resource_type === "checklist";
 }
 
+export function websiteLinkHref(resource: {
+  resource_type: ModuleResourceType;
+  external_url: string | null;
+}) {
+  if (resource.resource_type !== "link") return null;
+  const url = resource.external_url?.trim();
+  return url || null;
+}
+
+export function moduleResourcePageHref(programId: string, moduleId: string, resourceId: string) {
+  return `/programs/${programId}/modules/${moduleId}/resources/${resourceId}`;
+}
+
 export function partitionModuleResources<T extends { resource_type: ModuleResourceType }>(resources: T[]) {
   const linkedResources: T[] = [];
   const checklists: T[] = [];

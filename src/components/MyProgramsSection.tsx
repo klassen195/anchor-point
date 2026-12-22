@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { BookOpen } from "lucide-react";
+import { programModuleHref } from "@/lib/program-module-href";
 import type { UserHighlightItem } from "@/lib/user-highlights";
 import { HighlightStarButton } from "@/components/HighlightStarButton";
 import { ProgramCard } from "@/components/ProgramCard";
@@ -54,7 +55,7 @@ function ModuleHighlightCard({ item }: { item: Extract<UserHighlightItem, { kind
             label={item.module.title}
           />
         </div>
-        <Link href={`/programs/${item.programId}/modules/${item.module.id}`} className="block h-full">
+        <Link href={programModuleHref(item.programId, item.module.id)} className="block h-full">
           <CardHeader>
             <div className="mb-2 flex items-center gap-2 pr-10">
               <Badge variant="outline">Module</Badge>

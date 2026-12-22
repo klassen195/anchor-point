@@ -24,6 +24,7 @@ import { reorderProgramModules } from "@/app/actions";
 import type { ProgramModuleEntry } from "@/lib/training-lms-types";
 import { cn } from "@/lib/cn";
 import { Badge } from "@/components/ui/Badge";
+import { RemoveProgramModuleButton } from "@/components/RemoveProgramModuleButton";
 
 function SortableModuleRow({
   moduleItem,
@@ -87,6 +88,17 @@ function SortableModuleRow({
           <ChevronRight className="h-4 w-4" />
         </span>
       </Link>
+      <div className="shrink-0 pr-2">
+        <RemoveProgramModuleButton
+          programId={programId}
+          moduleId={moduleItem.id}
+          moduleTitle={moduleItem.title}
+          variant="ghost"
+          size="sm"
+          showLabel
+          label="Remove"
+        />
+      </div>
     </li>
   );
 }

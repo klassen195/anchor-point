@@ -10,22 +10,25 @@ export function MarkResourceCompleteButton({
   resourceId,
   enrolled,
   completed,
+  size = "default",
 }: {
   programId: string;
   moduleId: string;
   resourceId: string;
   enrolled: boolean;
   completed: boolean;
+  size?: "default" | "sm";
 }) {
   const [pending, startTransition] = useTransition();
 
   if (!enrolled) {
-    return <p className="text-sm text-muted-foreground">Not enrolled</p>;
+    return null;
   }
 
   return (
     <Button
       variant={completed ? "outline" : "primary"}
+      size={size}
       disabled={pending}
       onClick={() =>
         startTransition(() =>

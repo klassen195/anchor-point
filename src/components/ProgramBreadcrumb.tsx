@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Home, GraduationCap } from "lucide-react";
+import { programModuleHref } from "@/lib/program-module-href";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -58,7 +59,7 @@ export function ProgramBreadcrumb({
                 <BreadcrumbItem>
                   {resourceTitle && moduleId ? (
                     <BreadcrumbLink asChild>
-                      <Link href={`/programs/${programId}/modules/${moduleId}`} className="hover:underline">
+                      <Link href={programModuleHref(programId, moduleId)} className="hover:underline">
                         {moduleTitle}
                       </Link>
                     </BreadcrumbLink>

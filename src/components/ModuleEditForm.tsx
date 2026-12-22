@@ -1,16 +1,11 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import {
-  unlinkModuleFromProgram,
-  updateModule,
-  updateProgramModuleOrder,
-} from "@/app/actions";
+import { updateModule, updateProgramModuleOrder } from "@/app/actions";
 import type { ChecklistItem, ModuleResource, ProgramModuleEntry } from "@/lib/training-lms-types";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { ModuleResourcesEditor } from "@/components/ModuleResourcesEditor";
-import { Button } from "@/components/ui/Button";
+import { RemoveProgramModuleButton } from "@/components/RemoveProgramModuleButton";
 import { FieldLabel } from "@/components/ui/Field";
 import { Input, Textarea } from "@/components/ui/Input";
 
@@ -48,7 +43,6 @@ export function ModuleEditForm({
   checklistItemsByResourceId?: Record<string, ChecklistItem[]>;
   showUnlink?: boolean;
 }) {
-  const router = useRouter();
   const [title, setTitle] = useState(moduleItem.title);
   const [content, setContent] = useState(moduleItem.content);
   const [sortOrder, setSortOrder] = useState(String(moduleItem.sort_order));
@@ -59,7 +53,7 @@ export function ModuleEditForm({
   });
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
   const debouncedTitle = useDebouncedValue(title, AUTOSAVE_DELAY_MS);
   const debouncedContent = useDebouncedValue(content, AUTOSAVE_DELAY_MS);
@@ -168,19 +162,15 @@ export function ModuleEditForm({
       ) : null}
       {showUnlink ? (
         <div className="border-t border-border pt-6">
-          <Button
+          <RemoveProgramModuleButton
+            programId={programId}
+            moduleId={moduleItem.id}
+            moduleTitle={moduleItem.title}
+            redirectTo={`/programs/${programId}/edit`}
             variant="secondary"
-            disabled={pending}
-            onClick={() =>
-              startTransition(async () => {
-                await unlinkModuleFromProgram({ programId, moduleId: moduleItem.id });
-                router.push(`/programs/${programId}/edit`);
-                router.refresh();
-              })
-            }
-          >
-            Remove from program
-          </Button>
+            size="default"
+            showLabel
+          />
         </div>
       ) : null}
     </div>

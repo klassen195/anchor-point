@@ -1053,6 +1053,72 @@ export function trainingHoursYearBounds(now = new Date()) {
   };
 }
 
+type TrainingHoursSession = {
+  hours: number | string | null;
+  occurred_on: string | null;
+  started_on: string | null;
+  session_type: string;
+};
+
+function sessionHoursInYear(
+  session: TrainingHoursSession | null,
+  start: string,
+  endExclusive: string
+) {
+  if (!session) return 0;
+  const sessionDate = session.occurred_on || session.started_on;
+  if (!sessionDate || sessionDate < start || sessionDate >= endExclusive) return 0;
+  const hours = session.hours == null ? 0 : Number(session.hours);
+  return Number.isFinite(hours) ? hours : 0;
+}
+
+/**
+ * Sum Document Training session hours for members in the current calendar year.
+ * Uses occurred_on for in-house sessions and started_on for certification courses.
+ */
+export async function fetchYtdTrainingHoursByProfileIds(
+  supabase: SupabaseClient,
+  profileIds: string[],
+  now = new Date()
+): Promise<{
+  hoursByProfile: Record<string, number>;
+  year: number;
+  error: PostgrestError | null;
+}> {
+  const { year, start, endExclusive } = trainingHoursYearBounds(now);
+  const hoursByProfile: Record<string, number> = {};
+  for (const id of profileIds) hoursByProfile[id] = 0;
+
+  if (profileIds.length === 0) {
+    return { hoursByProfile, year, error: null };
+  }
+
+  const { data, error } = await supabase
+    .from("training_session_attendees")
+    .select(
+      "profile_id, training_sessions!inner(hours, occurred_on, started_on, session_type)"
+    )
+    .in("profile_id", profileIds);
+
+  if (error) {
+    if (isMissingTrainingSessionsTable(error)) {
+      return { hoursByProfile, year, error: null };
+    }
+    return { hoursByProfile, year, error };
+  }
+
+  for (const row of data ?? []) {
+    const profileId = row.profile_id as string;
+    const session = asSingleRelation(
+      row.training_sessions as TrainingHoursSession | TrainingHoursSession[] | null
+    );
+    hoursByProfile[profileId] =
+      (hoursByProfile[profileId] ?? 0) + sessionHoursInYear(session, start, endExclusive);
+  }
+
+  return { hoursByProfile, year, error: null };
+}
+
 /**
  * Sum Document Training session hours for a member in the current calendar year.
  * Uses occurred_on for in-house sessions and started_on for certification courses.
@@ -1062,46 +1128,10 @@ export async function fetchPersonnelYtdTrainingHours(
   userId: string,
   now = new Date()
 ): Promise<{ hours: number; year: number; error: PostgrestError | null }> {
-  const { year, start, endExclusive } = trainingHoursYearBounds(now);
-
-  const { data, error } = await supabase
-    .from("training_session_attendees")
-    .select(
-      "session_id, training_sessions!inner(hours, occurred_on, started_on, session_type)"
-    )
-    .eq("profile_id", userId);
-
-  if (error) {
-    if (isMissingTrainingSessionsTable(error)) {
-      return { hours: 0, year, error: null };
-    }
-    return { hours: 0, year, error };
-  }
-
-  let total = 0;
-  for (const row of data ?? []) {
-    const session = asSingleRelation(
-      row.training_sessions as
-        | {
-            hours: number | string | null;
-            occurred_on: string | null;
-            started_on: string | null;
-            session_type: string;
-          }
-        | {
-            hours: number | string | null;
-            occurred_on: string | null;
-            started_on: string | null;
-            session_type: string;
-          }[]
-        | null
-    );
-    if (!session) continue;
-    const sessionDate = session.occurred_on || session.started_on;
-    if (!sessionDate || sessionDate < start || sessionDate >= endExclusive) continue;
-    const hours = session.hours == null ? 0 : Number(session.hours);
-    if (Number.isFinite(hours)) total += hours;
-  }
-
-  return { hours: total, year, error: null };
+  const { hoursByProfile, year, error } = await fetchYtdTrainingHoursByProfileIds(
+    supabase,
+    [userId],
+    now
+  );
+  return { hours: hoursByProfile[userId] ?? 0, year, error };
 }

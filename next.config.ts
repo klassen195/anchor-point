@@ -15,8 +15,13 @@ const nextConfig: NextConfig = {
       { source: "/courses/:id", destination: "/programs/:id", permanent: true },
       {
         source: "/courses/:id/lessons/:moduleId",
-        destination: "/programs/:id/modules/:moduleId",
+        destination: "/programs/:id?module=:moduleId",
         permanent: true,
+      },
+      {
+        source: "/programs/:id/modules/:moduleId",
+        destination: "/programs/:id?module=:moduleId",
+        permanent: false,
       },
       { source: "/instructor", destination: "/programs/manage", permanent: true },
       { source: "/instructor/courses/new", destination: "/programs/new", permanent: true },

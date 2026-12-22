@@ -30,7 +30,11 @@ function isPublicPath(pathname: string) {
 function redirectToLogin(request: NextRequest, cookieSource?: NextResponse) {
   const loginUrl = request.nextUrl.clone();
   loginUrl.pathname = "/login";
-  loginUrl.searchParams.set("redirectedFrom", request.nextUrl.pathname);
+  loginUrl.search = "";
+  loginUrl.searchParams.set(
+    "redirectedFrom",
+    `${request.nextUrl.pathname}${request.nextUrl.search}`
+  );
   const redirect = NextResponse.redirect(loginUrl);
   cookieSource?.cookies.getAll().forEach((cookie) => {
     redirect.cookies.set(cookie);

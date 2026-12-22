@@ -18,7 +18,7 @@ export function MarkModuleCompleteButton({
   const [pending, startTransition] = useTransition();
 
   if (!enrolled) {
-    return <p className="text-sm text-muted-foreground">Not enrolled</p>;
+    return null;
   }
 
   return (

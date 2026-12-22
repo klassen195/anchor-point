@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { SiteMapHotspot } from "@/lib/signage/site-map-hotspots";
 import type { KioskPayload, KioskRoomPayload } from "@/lib/signage/kiosk";
 import { currentAndNextEvents, isRoomBusy } from "@/lib/signage/kiosk";
 import {
@@ -10,8 +11,13 @@ import {
   formatEventRange,
 } from "@/lib/signage/format";
 import { matchSiteMapHotspotId, SITE_MAP_HOTSPOTS } from "@/lib/signage/site-map-hotspots";
-import { signageSiteMapByKey, type SignageSiteMapKey } from "@/lib/signage-types";
+import {
+  signageSiteMapByKey,
+  type SignageEvent,
+  type SignageSiteMapKey,
+} from "@/lib/signage-types";
 import { cn } from "@/lib/cn";
+import { isoDateLocal } from "@/lib/dates";
 
 const POLL_MS = 45_000;
 
@@ -95,6 +101,8 @@ function DoorLayout({
 
   const busy = isRoomBusy(entry.events, now);
   const { current, next, remainingToday } = currentAndNextEvents(entry.events, now);
+  const doorAgendaItems = remainingToday.slice(0, 8);
+  const doorEmptyToday = agendaNeedsEmptyToday(doorAgendaItems, now);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -150,30 +158,38 @@ function DoorLayout({
         ) : (
           <section className="border-t border-white/10 pt-8">
             <ul className="space-y-4">
-              {remainingToday.length === 0 ? (
+              {doorAgendaItems.length === 0 ? (
                 <li className="text-xl text-white/45">No remaining meetings</li>
               ) : (
-                remainingToday.slice(0, 8).map((event, index, list) => {
-                  const dayKey = eventDayKey(event.starts_at);
-                  const prevDayKey = index > 0 ? eventDayKey(list[index - 1]!.starts_at) : null;
-                  const showDayBreak = index === 0 || dayKey !== prevDayKey;
-                  return (
-                    <li key={event.id}>
-                      {showDayBreak ? (
-                        <AgendaDayDivider
-                          label={formatAgendaDayLabel(event.starts_at, now)}
-                          first={index === 0}
-                        />
-                      ) : null}
-                      <div className="flex flex-col gap-1 border-b border-white/8 pb-3">
-                        <span className="text-lg text-white/55">
-                          {formatEventRange(event.starts_at, event.ends_at, event.is_all_day)}
-                        </span>
-                        <span className="text-2xl">{event.subject}</span>
-                      </div>
+                <>
+                  {doorEmptyToday ? (
+                    <li>
+                      <AgendaDayDivider label="Today" first />
+                      <p className="text-xl text-white/45">Nothing scheduled</p>
                     </li>
-                  );
-                })
+                  ) : null}
+                  {doorAgendaItems.map((event, index, list) => {
+                    const dayKey = eventDayKey(event.starts_at);
+                    const prevDayKey = index > 0 ? eventDayKey(list[index - 1]!.starts_at) : null;
+                    const showDayBreak = index === 0 || dayKey !== prevDayKey;
+                    return (
+                      <li key={event.id}>
+                        {showDayBreak ? (
+                          <AgendaDayDivider
+                            label={formatAgendaDayLabel(event.starts_at, now)}
+                            first={index === 0 && !doorEmptyToday}
+                          />
+                        ) : null}
+                        <div className="flex flex-col gap-1 border-b border-white/8 pb-3">
+                          <span className="text-lg text-white/55">
+                            {formatEventRange(event.starts_at, event.ends_at, event.is_all_day)}
+                          </span>
+                          <span className="text-2xl">{event.subject}</span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </>
               )}
             </ul>
           </section>
@@ -187,6 +203,95 @@ const GUEST_WIFI = {
   network: "KCFR-guest",
   password: "firesafe",
 } as const;
+
+const BUSY_ROOM_RED = { r: 190, g: 18, b: 60 } as const;
+const LABEL_LUMA_MIN = 185;
+
+function SiteMapBusyCanvas({
+  src,
+  hotspots,
+  busyKey,
+}: {
+  src: string;
+  hotspots: SiteMapHotspot[];
+  busyKey: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const img = canvas?.parentElement?.querySelector("img");
+    if (!canvas || !img) return;
+
+    const busyIds = new Set(busyKey.split(",").filter(Boolean));
+    let cancelled = false;
+
+    const paint = () => {
+      if (cancelled || !img.naturalWidth || !img.clientWidth) return;
+      const displayW = img.clientWidth;
+      const displayH = img.clientHeight;
+      canvas.width = displayW;
+      canvas.height = displayH;
+
+      const source = document.createElement("canvas");
+      source.width = img.naturalWidth;
+      source.height = img.naturalHeight;
+      const sourceCtx = source.getContext("2d");
+      const ctx = canvas.getContext("2d");
+      if (!sourceCtx || !ctx) return;
+      sourceCtx.drawImage(img, 0, 0);
+      const pixels = sourceCtx.getImageData(0, 0, source.width, source.height).data;
+
+      ctx.clearRect(0, 0, displayW, displayH);
+      const overlay = ctx.createImageData(displayW, displayH);
+      const out = overlay.data;
+
+      for (const hotspot of hotspots) {
+        if (!busyIds.has(hotspot.id)) continue;
+        const x0 = Math.max(0, Math.floor((hotspot.left / 100) * displayW));
+        const y0 = Math.max(0, Math.floor((hotspot.top / 100) * displayH));
+        const x1 = Math.min(displayW, Math.ceil(((hotspot.left + hotspot.width) / 100) * displayW));
+        const y1 = Math.min(displayH, Math.ceil(((hotspot.top + hotspot.height) / 100) * displayH));
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            const sx = Math.min(source.width - 1, Math.floor((x / displayW) * source.width));
+            const sy = Math.min(source.height - 1, Math.floor((y / displayH) * source.height));
+            const si = (sy * source.width + sx) * 4;
+            const luma =
+              0.2126 * pixels[si]! + 0.7152 * pixels[si + 1]! + 0.0722 * pixels[si + 2]!;
+            if (luma >= LABEL_LUMA_MIN) continue;
+            const oi = (y * displayW + x) * 4;
+            out[oi] = BUSY_ROOM_RED.r;
+            out[oi + 1] = BUSY_ROOM_RED.g;
+            out[oi + 2] = BUSY_ROOM_RED.b;
+            out[oi + 3] = 255;
+          }
+        }
+      }
+
+      ctx.putImageData(overlay, 0, 0);
+    };
+
+    const onLoad = () => paint();
+    if (img.complete) paint();
+    else img.addEventListener("load", onLoad);
+    const observer = new ResizeObserver(paint);
+    observer.observe(img);
+    return () => {
+      cancelled = true;
+      img.removeEventListener("load", onLoad);
+      observer.disconnect();
+    };
+  }, [src, hotspots, busyKey]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden
+      className="pointer-events-none absolute inset-0 h-full w-full"
+    />
+  );
+}
 
 function CampusShell({
   eyebrow,
@@ -246,6 +351,7 @@ function CampusSidePanel({
     const hotspotId = matchSiteMapHotspotId(room.name, room.outlook_upn);
     if (hotspotId) busyHotspotIds.add(hotspotId);
   }
+  const busyKey = [...busyHotspotIds].sort().join(",");
 
   return (
     <aside className="flex w-full shrink-0 flex-col gap-4 lg:w-[22rem] xl:w-[26rem]">
@@ -257,22 +363,7 @@ function CampusSidePanel({
             alt={`${siteMap.label} site map`}
             className="block h-auto max-h-[32rem] w-full object-contain"
           />
-          {hotspots.map((hotspot) => {
-            if (!busyHotspotIds.has(hotspot.id)) return null;
-            return (
-              <div
-                key={hotspot.id}
-                aria-hidden
-                className="pointer-events-none absolute rounded-[3px] border-[3px] border-rose-500 bg-rose-500/30 shadow-[inset_0_0_0_1px_rgba(244,63,94,0.95)]"
-                style={{
-                  left: `${hotspot.left}%`,
-                  top: `${hotspot.top}%`,
-                  width: `${hotspot.width}%`,
-                  height: `${hotspot.height}%`,
-                }}
-              />
-            );
-          })}
+          <SiteMapBusyCanvas src={siteMap.src} hotspots={hotspots} busyKey={busyKey} />
         </div>
       </div>
 
@@ -364,6 +455,13 @@ function AgendaDayDivider({ label, first = false }: { label: string; first?: boo
   );
 }
 
+/** True when upcoming items start after today (so we should show an empty Today block). */
+function agendaNeedsEmptyToday(events: Pick<SignageEvent, "starts_at">[], now: Date) {
+  if (events.length === 0) return false;
+  const firstDay = eventDayKey(events[0]!.starts_at);
+  return Boolean(firstDay) && firstDay !== isoDateLocal(now);
+}
+
 function CampusAgenda({ payload, now }: { payload: KioskPayload; now: Date }) {
   const roomName = new Map(payload.rooms.map(({ room }) => [room.id, room.name]));
   const items = payload.rooms
@@ -371,6 +469,7 @@ function CampusAgenda({ payload, now }: { payload: KioskPayload; now: Date }) {
     .filter((event) => new Date(event.ends_at).getTime() > now.getTime())
     .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
     .slice(0, 16);
+  const emptyTodayShown = agendaNeedsEmptyToday(items, now);
 
   return (
     <CampusShell
@@ -383,30 +482,38 @@ function CampusAgenda({ payload, now }: { payload: KioskPayload; now: Date }) {
         {items.length === 0 ? (
           <li className="text-2xl text-white/45">No upcoming events</li>
         ) : (
-          items.map((event, index, list) => {
-            const dayKey = eventDayKey(event.starts_at);
-            const prevDayKey = index > 0 ? eventDayKey(list[index - 1]!.starts_at) : null;
-            const showDayBreak = index === 0 || dayKey !== prevDayKey;
-            return (
-              <li key={event.id}>
-                {showDayBreak ? (
-                  <AgendaDayDivider
-                    label={formatAgendaDayLabel(event.starts_at, now)}
-                    first={index === 0}
-                  />
-                ) : null}
-                <div className="grid gap-2 border-b border-white/10 py-4 md:grid-cols-[11rem_1fr_12rem]">
-                  <span className="font-mono text-lg text-white/60">
-                    {formatEventRange(event.starts_at, event.ends_at, event.is_all_day)}
-                  </span>
-                  <span className="text-2xl">{event.subject}</span>
-                  <span className="text-lg text-white/55 md:text-right">
-                    {roomName.get(event.room_id) ?? "Room"}
-                  </span>
-                </div>
+          <>
+            {emptyTodayShown ? (
+              <li>
+                <AgendaDayDivider label="Today" first />
+                <p className="text-2xl text-white/45">Nothing scheduled</p>
               </li>
-            );
-          })
+            ) : null}
+            {items.map((event, index, list) => {
+              const dayKey = eventDayKey(event.starts_at);
+              const prevDayKey = index > 0 ? eventDayKey(list[index - 1]!.starts_at) : null;
+              const showDayBreak = index === 0 || dayKey !== prevDayKey;
+              return (
+                <li key={event.id}>
+                  {showDayBreak ? (
+                    <AgendaDayDivider
+                      label={formatAgendaDayLabel(event.starts_at, now)}
+                      first={index === 0 && !emptyTodayShown}
+                    />
+                  ) : null}
+                  <div className="grid gap-2 border-b border-white/10 py-4 md:grid-cols-[11rem_1fr_12rem]">
+                    <span className="font-mono text-lg text-white/60">
+                      {formatEventRange(event.starts_at, event.ends_at, event.is_all_day)}
+                    </span>
+                    <span className="text-2xl">{event.subject}</span>
+                    <span className="text-lg text-white/55 md:text-right">
+                      {roomName.get(event.room_id) ?? "Room"}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </>
         )}
       </ul>
     </CampusShell>
